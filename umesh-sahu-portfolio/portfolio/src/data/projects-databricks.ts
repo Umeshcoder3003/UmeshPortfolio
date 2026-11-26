@@ -240,8 +240,9 @@ quarantine_df.write.mode("overwrite").saveAsTable("databricksprojects.greengrid.
   },
     {
     slug: "santeflux-databricks-analytics-platform",
+    platform: "databricks",
     title: "SantéFlux: Building a Versioned Health Analytics Platform on Databricks",
-    status: "in-progress",
+    status: "complete",
     featured: true,
     summary:
       "A Databricks platform built from two raw CSV extracts. Patient and event files land in a Unity Catalog volume, load into Delta tables, are joined and enriched with reusable PySpark functions held in their own notebook, and are written as a versioned Delta table that supports time travel and restore. A notebook parameter and a Databricks job run the build. Based on Databricks bootcamp case study 03.",
