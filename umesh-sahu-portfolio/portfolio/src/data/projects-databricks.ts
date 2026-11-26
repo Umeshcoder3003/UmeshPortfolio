@@ -238,4 +238,243 @@ quarantine_df.write.mode("overwrite").saveAsTable("databricksprojects.greengrid.
     ],
     // github: "https://github.com/Umeshcoder3003/<repo-name>",
   },
+    {
+    slug: "santeflux-databricks-analytics-platform",
+    title: "SantéFlux: Building a Versioned Health Analytics Platform on Databricks",
+    status: "in-progress",
+    featured: true,
+    summary:
+      "A Databricks platform built from two raw CSV extracts. Patient and event files land in a Unity Catalog volume, load into Delta tables, are joined and enriched with reusable PySpark functions held in their own notebook, and are written as a versioned Delta table that supports time travel and restore. A notebook parameter and a Databricks job run the build. Based on Databricks bootcamp case study 03.",
+    businessProblem:
+      "In the bootcamp scenario, a French health analytics firm copied the same derivation logic across notebooks (and the copies had drifted apart), overwrote its reporting table every morning with no way to compare or roll back, and relied on an engineer to run reports by hand. A wrong figure could not be traced or reversed.",
+    objective:
+      "Replace the hand-run notebooks with one platform: derived fields as shared functions defined once, the two tables joined and enriched, the result stored as a versioned Delta table, and a parameterised notebook that a job can rebuild unattended.",
+    dataset: {
+      source:
+        "events.csv (1.79 MB) and patients.csv (227.21 KB) in the Unity Catalog volume santefluxvol, in the santeflux schema of the databricksprojects catalog.",
+      structure:
+        "Events: event_id, patient_id, event_ts, event_date, event_type, department, region, cost_cur, provider_id. Patients: patient_id, full_name, date_of_birth, home_address, diagnosis_code, region, consent_flag, enrolled_on, insurer. Both tables carry a region column.",
+      fields: ["patient_id", "date_of_birth", "diagnosis_code", "cost_cur", "region"],
+    },
+    technologies: [
+      "Databricks",
+      "PySpark",
+      "Spark SQL",
+      "Delta Lake",
+      "Unity Catalog",
+      "Databricks Jobs",
+      "Python",
+    ],
+    architecture: [
+      { label: "CSV Files in a Volume", icon: "file", detail: "events.csv, patients.csv" },
+      { label: "Delta Tables", icon: "storage", detail: "events, patients" },
+      { label: "Shared Functions", icon: "transform", detail: "age_band, cost_flag, risk_score" },
+      { label: "Join and Enrich", icon: "quality", detail: "Derived columns" },
+      { label: "patients_risk", icon: "gold", layer: "gold", detail: "Versioned Delta table" },
+      { label: "Databricks Job", icon: "databricks", detail: "Notebook task" },
+    ],
+    concepts: [
+      "Reusable PySpark column functions kept in a separate notebook and loaded with %run",
+      "Explicit schema when reading a CSV into a Delta table",
+      "Left join and derived columns with withColumn, when and otherwise",
+      "Delta table versioning: history, time travel and RESTORE",
+      "Notebook parameters with a text widget",
+      "A Databricks job with a notebook task",
+    ],
+    dataQualityTechniques: [
+      "Explicit StructType schema (timestamp, date and double columns) on the events CSV",
+      "Joining only the patient columns that are needed, so no region column is duplicated",
+      "age_band returns Unknown for values outside the defined bands",
+      "Versioned table: earlier versions can be read and restored",
+    ],
+    implementation: [
+      "Uploaded events.csv and patients.csv to the Unity Catalog volume santefluxvol and created the SanteFlux schema with CREATE SCHEMA IF NOT EXISTS.",
+      "Built a Functions notebook that holds only age_band, cost_flag and risk_score as column-in, column-out functions.",
+      "In the main notebook, loaded the functions with %run instead of copying them.",
+      "Read events.csv with an explicit schema and saved it as the Delta table events with overwrite; read patients from the patients table in the same schema and displayed both.",
+      "Left-joined events to patients on patient_id, then derived age from date_of_birth and added age_band, cost_flag and risk_score with the shared functions.",
+      "Changed the join to select only patient_id, date_of_birth and diagnosis_code from patients, which cut the result from 22 to 15 columns.",
+      "Wrote the result as the Delta table patients_risk, then queried it.",
+      "Wrote SQL for the versioning checks: an UPDATE of risk_score, DESCRIBE HISTORY, a time-travel read with VERSION AS OF 1 and a RESTORE TABLE to VERSION AS OF 0. In the saved notebook the first two and the RESTORE are commented out.",
+      "Added a text widget named region (default lyon) and read it with dbutils.widgets.get.",
+      "Created the job Santeflux_ETL with a notebook task named ETL_SANTEFLUX (source: Workspace) and ran it from the Run now button.",
+    ],
+    screenshots: [
+      {
+        src: "/projects/SanteFlux/1.png",
+        alt: "Unity Catalog volume santefluxvol listing events.csv at 1.79 MB and patients.csv at 227.21 KB",
+        caption: "Source files: events.csv and patients.csv sit in a Unity Catalog volume named santefluxvol",
+      },
+      {
+        src: "/projects/SanteFlux/2.png",
+        alt: "Notebook cell running CREATE SCHEMA IF NOT EXISTS for the SanteFlux schema in the databricksprojects catalog",
+        caption: "Setup: the SanteFlux schema is created if it does not already exist",
+      },
+      {
+        src: "/projects/SanteFlux/3.png",
+        alt: "Functions notebook defining age_band with when and otherwise bands and cost_flag with a threshold of 50",
+        caption: "Shared functions (1): age_band maps an age to a band and cost_flag marks costs of 50 or more as High, each defined once in its own notebook",
+      },
+      {
+        src: "/projects/SanteFlux/4.png",
+        alt: "Functions notebook defining risk_score that adds points for age band, diagnosis code and cost flag",
+        caption: "Shared functions (2): risk_score adds points for age 65 and over, for a chronic diagnosis code and for a high cost, building on the other two functions",
+      },
+      {
+        src: "/projects/SanteFlux/5.png",
+        alt: "Main notebook cells that import pyspark functions, run the Functions notebook with %run and begin the event schema",
+        caption: "Reuse: the main notebook pulls the shared functions in with %run instead of copying them",
+      },
+      {
+        src: "/projects/SanteFlux/6.png",
+        alt: "Cell defining an event schema with typed fields, reading events.csv from the volume and saving it as the events Delta table",
+        caption: "Load: events.csv is read with an explicit schema (timestamp, date and double types) and saved as the Delta table events",
+      },
+      {
+        src: "/projects/SanteFlux/7.png",
+        alt: "Catalog Explorer sample data for the events table in the santeflux schema",
+        caption: "Table check: the events table in the santeflux schema holds the loaded rows",
+      },
+      {
+        src: "/projects/SanteFlux/8.png",
+        alt: "Catalog Explorer sample data for the patients table with patient_id, full_name, date_of_birth, home_address and diagnosis_code",
+        caption: "Table check: the patients table sits in the same schema, with the date of birth and diagnosis code the derivations need",
+      },
+      {
+        src: "/projects/SanteFlux/9.png",
+        alt: "Notebook cell reading the events table and displaying rows with event_id, patient_id, event_ts, event_date and event_type",
+        caption: "Inspect: the events table read into a DataFrame in the main notebook",
+      },
+      {
+        src: "/projects/SanteFlux/10.png",
+        alt: "Notebook cell reading the patients table and displaying rows with patient_id, full_name, date_of_birth, home_address, diagnosis_code and region",
+        caption: "Inspect: the patients table read into a DataFrame, with a region column that events also carries",
+      },
+      {
+        src: "/projects/SanteFlux/11.png",
+        alt: "Join cell: events left joined to patients on patient_id, then withColumn calls for age, age_band, cost_flag and risk_score",
+        caption: "Join, first version: events left-joined to every patients column, then age, age_band, cost_flag and risk_score derived with the shared functions",
+      },
+      {
+        src: "/projects/SanteFlux/12.png",
+        alt: "Joined result table showing consent_flag, enrolled_on, insurer, age, age_band, cost_flag and risk_score columns",
+        caption: "Join output: patient columns appear next to the derived age, age_band, cost_flag and risk_score (22 columns in this version)",
+      },
+      {
+        src: "/projects/SanteFlux/13.png",
+        alt: "Notebook with a region text widget defaulting to lyon and a join that selects only patient_id, date_of_birth and diagnosis_code from patients",
+        caption: "Parameter and corrected join: a region widget (default lyon) is read with dbutils.widgets.get, and the join now selects only the three patient columns it needs",
+      },
+      {
+        src: "/projects/SanteFlux/14.png",
+        alt: "Cell writing joined_df to the patients_risk table in overwrite mode, with the DataFrame showing 13 more fields after the first two",
+        caption: "Write: the joined result is saved as the Delta table patients_risk, now 15 columns wide",
+      },
+      {
+        src: "/projects/SanteFlux/15.png",
+        alt: "SQL cell selecting all rows from patients_risk with event and patient columns shown",
+        caption: "Read back: a SQL query on patients_risk returns the stored rows",
+      },
+      {
+        src: "/projects/SanteFlux/16.png",
+        alt: "SQL cells for an UPDATE of risk_score and DESCRIBE HISTORY (commented out) and a time-travel select of patients_risk VERSION AS OF 1",
+        caption: "Versioning: SQL for an UPDATE of risk_score and DESCRIBE HISTORY (both commented out in the saved notebook), then a time-travel read of version 1",
+      },
+      {
+        src: "/projects/SanteFlux/17.png",
+        alt: "Time-travel result of 10,000 plus rows above a commented-out RESTORE TABLE statement to VERSION AS OF 0",
+        caption: "Restore: the version 1 read returned 10,000+ rows (display truncated), above the RESTORE TABLE statement to version 0",
+      },
+      {
+        src: "/projects/SanteFlux/18.png",
+        alt: "Databricks job Santeflux_ETL, Tasks tab, with a notebook task named ETL_SANTEFLUX and source set to Workspace",
+        caption: "Job: Santeflux_ETL runs the main notebook as a notebook task named ETL_SANTEFLUX",
+      },
+      {
+        src: "/projects/SanteFlux/19.png",
+        alt: "Job run history chart for Santeflux_ETL showing two failed runs followed by a successful run on 26 November",
+        caption: "Run history: two failed runs, then a successful run, on 26 November",
+      },
+      {
+        src: "/projects/SanteFlux/20.png",
+        alt: "Run timeline for ETL_SANTEFLUX showing create schema, read csv, display, write and select tasks and a total of 26 seconds",
+        caption: "Successful run: the notebook ran end to end in about 26 seconds, with the table write taking 2.5 seconds",
+      },
+    ],
+    transformations: [
+      {
+        title: "Shared derived-field functions",
+        description:
+          "Each derivation takes a column and returns a column, and lives once in the Functions notebook. risk_score reuses the other two, so a rule change happens in one place.",
+        language: "python",
+        code: `def age_band(x):
+    return (when(x < 18, "Under 18")
+            .when((x >= 18) & (x <= 39), "18-40")
+            .when((x >= 40) & (x <= 64), "40-65")
+            .when(x >= 65, "65 and over")
+            .otherwise("Unknown"))
+
+def cost_flag(x):
+    return when(x >= 50, "High").otherwise("Normal")
+
+def risk_score(dob_col, diag_code, amt_col):
+    return (when(age_band(dob_col) == "65 and over", 2).otherwise(0)
+            + when(diag_code.startswith('I10') | diag_code.startswith('E11.9'), 2).otherwise(0)
+            + when(cost_flag(amt_col) == "High", 1).otherwise(0))`,
+      },
+      {
+        title: "Join and enrich without a duplicate region column",
+        description:
+          "Events are left-joined to patients, but only the three patient columns the derivations need are brought in, so the two region columns never collide. Age comes from the date of birth, then the shared functions add the bands and the score.",
+        language: "python",
+        code: `joined_df = (
+    events
+    .join(patients.select("patient_id", "date_of_birth", "diagnosis_code"), "patient_id", "left")
+    .withColumn("age", floor(datediff(current_timestamp(), col("date_of_birth")) / 365.25))
+    .withColumn("age_band", age_band(col("age")))
+    .withColumn("cost_flag", cost_flag(col("cost_cur")))
+    .withColumn("risk_score", risk_score(col("age"), col("diagnosis_code"), col("cost_cur")))
+)
+
+joined_df.write.mode('overwrite').saveAsTable("databricksprojects.SanteFlux.patients_risk")`,
+      },
+      {
+        title: "Read an earlier version and restore it",
+        description:
+          "Because patients_risk is a Delta table, every write is a version. A time-travel query reads the table as it was, and RESTORE rolls it back, with no separate backup.",
+        language: "sql",
+        code: `SELECT * FROM databricksprojects.santeflux.patients_risk VERSION AS OF 1;
+
+RESTORE TABLE databricksprojects.santeflux.patients_risk VERSION AS OF 0;`,
+      },
+    ],
+    dataQuality: {
+      schemaValidation:
+        "The events CSV is read with an explicit StructType schema (strings, a timestamp, a date and a double) instead of inferred types.",
+      dataValidation:
+        "A time-travel read of version 1 of patients_risk returned rows, so the table holds more than one version.",
+    },
+    challenges: [
+      {
+        challenge:
+          "Both tables carry a region column, and the first join kept every patient column, producing 22 columns with region on both sides.",
+        solution:
+          "Selected only patient_id, date_of_birth and diagnosis_code from patients before joining, which gave a 15-column result with a single region column.",
+      },
+    ],
+    learnings: [
+      "Keeping derivation logic in one shared notebook so it cannot drift between copies",
+      "Joining on a key while controlling which columns come across, to avoid ambiguous names",
+      "Delta versioning for reading history and rolling back a table",
+      "Parameterising a notebook so a job can run it",
+    ],
+    results: [
+      "The ETL_SANTEFLUX job run succeeded in about 26 seconds end to end.",
+      "patients_risk is a 15-column Delta table that includes age, age_band, cost_flag and risk_score.",
+      "A time-travel read of version 1 returned rows (10,000+ displayed, truncated), so the table has at least two versions.",
+    ],
+    // TODO: explain why the first two job runs failed and what fixed them, then add that as a challenge.
+    // TODO: add the schedule or trigger and a run that passes the region parameter, plus the result of the RESTORE, then set status to "complete".
+    // github: "https://github.com/your-username/your-repo",
+  },
 ];
