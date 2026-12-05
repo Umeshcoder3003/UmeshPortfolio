@@ -478,4 +478,155 @@ RESTORE TABLE databricksprojects.santeflux.patients_risk VERSION AS OF 0;`,
     // TODO: add the schedule or trigger and a run that passes the region parameter, plus the result of the RESTORE, then set status to "complete".
     // github: "https://github.com/your-username/your-repo",
   },
+    {
+    slug: "northwind-spark-query-plans-databricks",
+    title: "Northwind Traders: Reading Spark Query Plans on Databricks",
+    status: "in-progress",
+    featured: true,
+    summary:
+      "A Databricks notebook study of what Spark does beneath a line of PySpark. Vending-machine sales (vends) and a machines dimension are loaded from CSV files in a Unity Catalog volume into Delta tables, then the formatted Photon plans are read for a filter and select, a group by, a default join and a table partitioned by date. Based on a Databricks bootcamp case study.",
+    businessProblem:
+      "In the bootcamp scenario, a Lisbon trading company produces a Morning Market Report from a nightly batch job, and over a busy festival weekend the data is many times its usual size. The engineer wants to understand exactly how Spark reads, shuffles and joins the data before the season peaks, and how the job can read and shuffle less.",
+    objective:
+      "Load the two source tables, read the physical plans Spark produces for a filter, an aggregation and a join, and check how the table layout (partitioning) changes what is stored, as the groundwork for tuning the report.",
+    dataset: {
+      source:
+        "vends.csv and machines.csv in the Unity Catalog volume northwindvol, in the northwind schema of the databricksprojects catalog.",
+      structure:
+        "vends has 14 columns (vend_id, ts, vend_date, machine_id, product_sku, category, qty, unit_price, amount, payment_type, temperature_c, slot, dwell_seconds, promo_flag). machines has 7 columns (machine_id, machine_name, location_type, area, lat, lon, installed_year).",
+      fields: ["vend_id", "vend_date", "machine_id", "category", "qty", "unit_price", "amount"],
+    },
+    technologies: [
+      "Databricks",
+      "Serverless Compute",
+      "Photon",
+      "PySpark",
+      "Spark SQL",
+      "Delta Lake",
+      "Unity Catalog",
+      "Parquet",
+    ],
+    architecture: [
+      { label: "CSV Files in a Volume", icon: "file", detail: "vends.csv, machines.csv" },
+      { label: "Delta Tables", icon: "storage", detail: "vends, machines" },
+      { label: "Filter and Select", icon: "validation", detail: "Pushdown, pruning" },
+      { label: "Group By", icon: "transform", detail: "Shuffle between aggregates" },
+      { label: "Join", icon: "spark", detail: "Broadcast hash join" },
+      { label: "vends_by_date", icon: "storage", detail: "Partitioned by vend_date" },
+    ],
+    concepts: [
+      "Reading a formatted physical plan with explain('formatted')",
+      "Column pruning and filters in the Photon scan node",
+      "A shuffle between a partial and a final aggregation",
+      "Broadcast hash join chosen by default for a large table and a small one",
+      "Partitioning a Delta table by date and inspecting it with DESCRIBE DETAIL",
+      "Adaptive Query Execution (the initial plan reports isFinalPlan=false)",
+    ],
+    dataQualityTechniques: [
+      "Column types inferred from the CSV with inferSchema and confirmed in the plan's ReadSchema",
+      "Plan inspection with explain before running a query",
+      "Table layout checked with DESCRIBE DETAIL",
+    ],
+    implementation: [
+      "Pointed a notebook at the Unity Catalog volume northwindvol and read vends.csv and machines.csv with header=True and inferSchema=True.",
+      "Saved each file as a Delta table with overwrite mode: databricksprojects.northwind.vends and databricksprojects.northwind.machines.",
+      "Read both tables back with spark.read.table and printed the formatted plan for vends, a PhotonScan of all 14 columns.",
+      "Filtered vends to machine M1004, selected vend_date and amount, and read the plan to see the filter and the columns the scan reads.",
+      "Grouped vends by machine_id with a sum of amount and read the plan around the shuffle.",
+      "Rewrote vends as the Delta table vends_by_date, partitioned by vend_date, and checked its layout with DESCRIBE DETAIL.",
+      "Joined vends to machines on machine_id and read the plan to see which join strategy Spark chose.",
+    ],
+    screenshots: [
+      {
+        src: "/projects/Northwind/1.png",
+        alt: "Notebook cells importing pyspark functions, then reading vends.csv and machines.csv from the northwindvol volume with header and inferSchema and saving each as a Delta table",
+        caption: "Load: vends.csv and machines.csv are read from a Unity Catalog volume with header=True and inferSchema=True and saved as the Delta tables vends and machines",
+      },
+      {
+        src: "/projects/Northwind/2.png",
+        alt: "Notebook cell reading the vends and machines tables and printing the formatted plan for vends, a PhotonScan with a 14-column ReadSchema",
+        caption: "Baseline plan: reading the vends table is a PhotonScan of all 14 columns, with typed columns such as qty int, amount double and promo_flag boolean",
+      },
+      {
+        src: "/projects/Northwind/3.png",
+        alt: "Plan for vends filtered to machine M1004 with vend_date and amount selected, showing a PhotonScan with DictionaryFilters and RequiredDataFilters and a three-column ReadSchema",
+        caption: "Pruning and filters: filtering to machine M1004 and selecting two columns, the scan reads only three columns and carries the filter as DictionaryFilters and RequiredDataFilters",
+      },
+      {
+        src: "/projects/Northwind/4.png",
+        alt: "Plan for vends grouped by machine_id with a sum of amount, showing a PhotonGroupingAgg, a shuffle exchange sink and source, and a second PhotonGroupingAgg",
+        caption: "Shuffle: grouping by machine_id gives an aggregate before the shuffle and another after it, and the scan reads only machine_id and amount",
+      },
+      {
+        src: "/projects/Northwind/5.png",
+        alt: "Cell writing vends partitioned by vend_date to the vends_by_date table, and a DESCRIBE DETAIL result with partitionColumns vend_date, 90 files and 31399793 bytes",
+        caption: "Layout: vends is rewritten as a Delta table partitioned by vend_date; DESCRIBE DETAIL shows vend_date as the partition column, no clustering columns, 90 files and 31,399,793 bytes",
+      },
+      {
+        src: "/projects/Northwind/6.png",
+        alt: "Plan for joining vends to machines on machine_id, showing a PhotonBroadcastHashJoin with BuildRight and an executor broadcast of the machines table",
+        caption: "Join: the default plan is a PhotonBroadcastHashJoin; the small machines table is broadcast and the large vends table is scanned without being shuffled",
+      },
+    ],
+    transformations: [
+      {
+        title: "Land the CSV files as Delta tables",
+        description:
+          "Each CSV in the volume is read with its header and inferred types, then saved as a Delta table, so the plans that follow read Parquet through Delta instead of raw text.",
+        language: "python",
+        code: `Vol = '/Volumes/databricksprojects/northwind/northwindvol'
+
+spark.read.csv(f"{Vol}/vends.csv", header=True, inferSchema=True) \\
+    .write.mode('overwrite').saveAsTable('databricksprojects.northwind.vends')
+
+spark.read.csv(f"{Vol}/machines.csv", header=True, inferSchema=True) \\
+    .write.mode('overwrite').saveAsTable('databricksprojects.northwind.machines')`,
+      },
+      {
+        title: "Filter and select, then read the plan",
+        description:
+          "Only three of the 14 columns appear in the scan's ReadSchema, and the machine filter is attached to the scan itself.",
+        language: "python",
+        code: `vends.filter(col("machine_id") == 'M1004') \\
+     .select("vend_date", "amount") \\
+     .explain("formatted")`,
+      },
+      {
+        title: "Partition the table by date",
+        description:
+          "Writes vends as a Delta table with one partition folder per vend_date, so a query that filters on the date could skip the other folders.",
+        language: "python",
+        code: `vends.write.mode('overwrite') \\
+     .partitionBy("vend_date") \\
+     .saveAsTable('databricksprojects.northwind.vends_by_date')`,
+      },
+      {
+        title: "Join the fact to the dimension",
+        description:
+          "With no hint, Spark chooses a broadcast hash join and builds on the right-hand machines table.",
+        language: "python",
+        code: `vends.join(machines, "machine_id").explain()`,
+      },
+    ],
+    dataQuality: {
+      schemaValidation:
+        "Column types are inferred from the CSV with inferSchema=True, and the plans' ReadSchema confirms them (for example vend_date date, qty int, amount double, promo_flag boolean).",
+    },
+    learnings: [
+      "Reading a Photon physical plan and finding the scan, the shuffle and the join in it",
+      "Seeing column pruning in the scan's ReadSchema",
+      "Recognising a shuffle as an aggregate-exchange-aggregate pattern",
+      "Understanding why Spark broadcasts the small side of a join",
+      "Checking how a table is laid out with DESCRIBE DETAIL",
+    ],
+    results: [
+      "Filtering to one machine and selecting two columns makes the scan read 3 of the 14 columns.",
+      "The group by plan has a partial aggregate before the shuffle and a final aggregate after it.",
+      "The join between vends and machines is planned as a broadcast hash join, so the large table is not shuffled.",
+      "vends_by_date is partitioned by vend_date, stored in 90 files totalling 31,399,793 bytes, with no clustering columns.",
+    ],
+    // TODO: add the classification of the 20 transformations as narrow or wide (verify three with explain()), a query on vends_by_date that filters on vend_date to show partition pruning, a liquid clustering comparison, a forced sort-merge join, the final adaptive plan and the query profile.
+    // TODO: add the before and after plans for the tuned morning report, then set status to "complete".
+    // github: "https://github.com/your-username/your-repo",
+  },
 ];
