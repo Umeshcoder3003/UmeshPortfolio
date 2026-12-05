@@ -481,6 +481,7 @@ RESTORE TABLE databricksprojects.santeflux.patients_risk VERSION AS OF 0;`,
     {
     slug: "northwind-spark-query-plans-databricks",
     title: "Northwind Traders: Reading Spark Query Plans on Databricks",
+    platform: "databricks",
     status: "in-progress",
     featured: true,
     summary:
