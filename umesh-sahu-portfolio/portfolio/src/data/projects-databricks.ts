@@ -630,4 +630,167 @@ spark.read.csv(f"{Vol}/machines.csv", header=True, inferSchema=True) \\
     // TODO: add the before and after plans for the tuned morning report, then set status to "complete".
     // github: "https://github.com/your-username/your-repo",
   },
+    {
+    slug: "aerosurf-blueguard-autoloader-delta-history",
+    title: "AeroSurf BlueGuard: Auto Loader Ingestion and Delta History on Databricks",
+    status: "in-progress",
+    platform: "databricks",
+    featured: true,
+    summary:
+      "A Databricks pipeline for a surf-hire safety platform. Inspection JSON files land in a Unity Catalog volume, Auto Loader streams them incrementally into a Bronze Delta table with an ingestion timestamp and source file name, and a Silver notebook sets up a history table with change data feed enabled and a view that feeds a slowly changing dimension (SCD Type 2) merge. Based on a Databricks bootcamp case study.",
+    businessProblem:
+      "In the bootcamp scenario, a surf-hire firm must decide which boards, wetsuits and jetskis are safe to put in the water, and pass a safety audit. Inspection files keep arriving, the inspection app adds fields over time, the auditor needs to know when each asset became unsafe, and a mistaken bulk update must be recoverable.",
+    objective:
+      "Ingest the inspection files incrementally and let the schema grow, keep a full history of each asset's condition and hire status, and have the change feed switched on before any mistake can happen, as the groundwork for recovery and audit evidence.",
+    dataset: {
+      source:
+        "Inspection JSON files in the Inspection folder of the Unity Catalog volume blueguard, in the aerosurf schema of the databricksprojects catalog.",
+      structure:
+        "Each inspection record carries asset_id, beach, category, condition, hire_status, inspected_ts and, in newer files, defect_notes. Bronze adds an ingestion timestamp and the source file name, plus a _rescued_data column.",
+      fields: ["asset_id", "beach", "category", "condition", "hire_status", "inspected_ts", "defect_notes"],
+    },
+    technologies: [
+      "Databricks",
+      "Auto Loader",
+      "Structured Streaming",
+      "PySpark",
+      "Spark SQL",
+      "Delta Lake",
+      "Unity Catalog",
+      "Change Data Feed",
+    ],
+    architecture: [
+      { label: "Inspection JSON", icon: "file", detail: "Unity Catalog volume" },
+      { label: "Auto Loader", icon: "ingestion", detail: "availableNow stream" },
+      { label: "bronze_readings", icon: "bronze", layer: "bronze", detail: "Raw + ingest metadata" },
+      { label: "incoming_records", icon: "transform", detail: "Two-row view for the merge" },
+      { label: "Silver tables", icon: "silver", layer: "silver", detail: "History, change feed on" },
+    ],
+    concepts: [
+      "Incremental file ingestion with Auto Loader, a checkpoint and a schema location",
+      "A trigger with availableNow that processes new files and then stops",
+      "Ingestion metadata (timestamp and source file name) added to each row",
+      "Delta table history: streaming updates, a delete and a truncate recorded as versions",
+      "SCD Type 2 history with a current-row flag and start and end dates",
+      "Change data feed enabled at table creation",
+      "A two-row view (a null key and an asset key) that feeds one MERGE",
+    ],
+    dataQualityTechniques: [
+      "Schema location and checkpoint, so each run reads only new files",
+      "A _rescued_data column that keeps values that do not fit the schema",
+      "Ingestion timestamp and source file name on every Bronze row, for traceability",
+      "Change data feed enabled on the history table before any bulk change",
+    ],
+    implementation: [
+      "Created the Unity Catalog volume blueguard in the aerosurf schema, with folders for the inspection files (Inspection), the schema (schema) and the stream checkpoint (checkpoint).",
+      "Wrote an Auto Loader stream (cloudFiles, JSON format) with a schema location that adds an ingestion timestamp and the source file name, writes with a checkpoint and the availableNow trigger, and saves to the Delta table bronze_readings.",
+      "Displayed bronze_readings: the table carries defect_notes (null for older rows) and a _rescued_data column.",
+      "Checked DESCRIBE HISTORY on bronze_readings: nine versions, made up of a CREATE TABLE, streaming updates on 27 and 29 November, a DELETE, and a TRUNCATE.",
+      "In the Silver notebook, queried silver_asset_readings ordered by asset_id, which holds several inspections per asset.",
+      "Truncated silver_asset_readings and created the view incoming_records, which unions every Bronze row under a null key with the rows that match an existing asset under their asset_id.",
+      "Created silver_asset_status with is_current, start_date and end_date columns and change data feed switched on (delta.enableChangeDataFeed = true).",
+      "Wrote a MERGE for the history table; its last execution failed and is still being fixed.",
+    ],
+    screenshots: [
+      {
+        src: "/projects/Aerosurf/1.png",
+        alt: "Unity Catalog volume blueguard in the aerosurf schema with the folders Inspection, checkpoint and schema",
+        caption: "Setup: the volume blueguard holds the Inspection folder for incoming files, a checkpoint folder for the stream and a schema folder for Auto Loader's schema location",
+      },
+      {
+        src: "/projects/Aerosurf/2.png",
+        alt: "Notebook cell with an Auto Loader readStream using cloudfiles, a JSON format, a schema location, an ingestion timestamp, a checkpoint location, the availableNow trigger and a write to bronze_readings",
+        caption: "Ingestion: an Auto Loader stream reads the Inspection folder as JSON, adds an ingestion timestamp and the source file name, and writes to the Delta table bronze_readings with a checkpoint and the availableNow trigger",
+      },
+      {
+        src: "/projects/Aerosurf/3.png",
+        alt: "bronze_readings table showing asset_id, beach, category, condition, defect_notes, hire_status, inspected_ts and _rescued_data columns for Cronulla and Maroubra assets",
+        caption: "Bronze result: bronze_readings holds the inspection rows, including the later defect_notes column (null for older rows) and a _rescued_data column",
+      },
+      {
+        src: "/projects/Aerosurf/4.png",
+        alt: "DESCRIBE HISTORY result for bronze_readings listing nine versions with operations CREATE TABLE, STREAMING UPDATE, DELETE and TRUNCATE",
+        caption: "Delta history: bronze_readings has nine versions (0 to 8): CREATE TABLE, streaming updates, a DELETE, a TRUNCATE, then more streaming updates",
+      },
+      {
+        src: "/projects/Aerosurf/5.png",
+        alt: "silver_asset_readings ordered by asset_id, showing several inspections per asset with condition, hire_status and inspected_ts",
+        caption: "Silver readings: silver_asset_readings holds several inspections for each asset, with dated condition and hire status",
+      },
+      {
+        src: "/projects/Aerosurf/6.png",
+        alt: "SQL cells truncating silver_asset_readings and creating the view incoming_records as a union of null-key rows and asset-key rows",
+        caption: "Merge input: after a truncate, the view incoming_records unions all Bronze rows under a null key with matching rows under their asset_id, the two-row pattern for an SCD2 merge",
+      },
+      {
+        src: "/projects/Aerosurf/7.png",
+        alt: "CREATE TABLE for silver_asset_status with is_current, start_date and end_date and change data feed enabled, followed by a MERGE cell marked Last execution failed",
+        caption: "History table: silver_asset_status is created with is_current, start_date and end_date and change data feed enabled; the first MERGE below it failed on its last run and is being fixed",
+      },
+    ],
+    transformations: [
+      {
+        title: "Ingest inspection files incrementally with Auto Loader",
+        description:
+          "The stream reads only files it has not seen (tracked by the checkpoint), adds an ingestion timestamp and the source file name, and stops after processing what has arrived.",
+        language: "python",
+        code: `schema_loc = "/Volumes/databricksprojects/aerosurf/blueguard/schema/"
+vol_loc = "/Volumes/databricksprojects/aerosurf/blueguard/Inspection"
+checkpoint_loc = "/Volumes/databricksprojects/aerosurf/blueguard/checkpoint"
+
+(spark.readStream.format("cloudfiles")
+    .option("cloudFiles.format", "json")
+    .option("cloudfiles.schemaLocation", schema_loc)
+    .load(vol_loc)
+    .withColumn("Injested_at", current_timestamp())
+    .select("*", "_metadata.file_name")
+    .writeStream
+    .option("checkpointLocation", checkpoint_loc)
+    .trigger(availableNow=True)
+    .table("databricksprojects.aerosurf.bronze_readings"))`,
+      },
+      {
+        title: "Create the history table with change data feed on",
+        description:
+          "The SCD2 target tracks whether a row is current and when it started and ended. Change data feed is enabled when the table is created, so later row-level changes are recorded.",
+        language: "sql",
+        code: `create table if not exists databricksprojects.aerosurf.silver_asset_status
+(asset_id string, beach string, category string, condition string,
+ hire_status string, inspected_ts timestamp, is_current boolean,
+ start_date timestamp, end_date timestamp)
+TBLPROPERTIES (delta.enableChangeDataFeed = true)`,
+      },
+      {
+        title: "Build the two-row input view for the merge",
+        description:
+          "Each source row appears once under a null key (so it can be inserted as a new version) and, if the asset already exists, once under its asset_id (so the current row can be matched and closed).",
+        language: "sql",
+        code: `create or replace view databricksprojects.aerosurf.incoming_records as
+select * from (
+  SELECT null merge_key, s.* FROM databricksprojects.aerosurf.bronze_readings s
+  UNION ALL
+  SELECT s.asset_id as merge_key, s.* FROM databricksprojects.aerosurf.bronze_readings s
+  inner join databricksprojects.aerosurf.silver_asset_readings t on s.asset_id = t.asset_id)`,
+      },
+    ],
+    dataQuality: {
+      schemaValidation:
+        "Auto Loader keeps a schema in the schema location, and the Bronze table gained a defect_notes column (null for rows from older files) plus a _rescued_data column.",
+      nullHandling:
+        "Rows from files that predate the defect_notes field read null for it.",
+    },
+    learnings: [
+      "Ingesting files incrementally with Auto Loader, a checkpoint and the availableNow trigger",
+      "Recording source file name and ingestion time on every Bronze row",
+      "Reading Delta history to see streaming updates, a delete and a truncate as versions",
+      "Setting up an SCD2 table and enabling change data feed at creation",
+    ],
+    results: [
+      "bronze_readings has nine Delta versions (0 to 8), including streaming updates on 27 and 29 November.",
+      "The aerosurf schema holds four tables and views: bronze_readings, incoming_records, silver_asset_readings and silver_asset_status.",
+    ],
+    // TODO: fix the MERGE (see the notes), then show the history of an asset across runs.
+    // TODO: add the simulated 4 AM bulk UPDATE, the change-feed read (table_changes), the RESTORE, and the deep clone of the corrupted version, then set status to "complete".
+    // github: "https://github.com/your-username/your-repo",
+  },
 ];
