@@ -793,4 +793,62 @@ select * from (
     // TODO: add the simulated 4 AM bulk UPDATE, the change-feed read (table_changes), the RESTORE, and the deep clone of the corrupted version, then set status to "complete".
     // github: "https://github.com/your-username/your-repo",
   },
+    {
+    slug: "nordicstream-ad-quality-scoring",
+    title: "NordicStream: Ad Quality Scoring Rules on Databricks",
+    status: "in-progress",
+    platform: "databricks",
+    featured: true,
+    summary:
+      "A Databricks notebook that scores advertising assets against two business rules, a review score check and an animation length check, and produces a status column for each. The rules are written to be read and changed by the team that owns them, with logging kept apart from the rule logic, and the design is then revisited for a much larger daily volume. Based on a Databricks bootcamp case study.",
+    businessProblem:
+      "In the bootcamp scenario, an advertising exchange checks every submitted asset before it can run. The checks were done by hand, which stops working at about four thousand assets a day. The rules belong to the Ad Quality team, who change the thresholds and read the implementation themselves, and the exchange is about to open to self-serve advertisers and grow to tens of millions of assets a day.",
+    objective:
+      "Apply both rules to every row of bronze_ad_quality and produce the two status columns exactly as specified, written so that a third rule can be added without editing the first two, the part that walks the queue, or the logging, and so that someone who owns the thresholds can find and change them.",
+    dataset: {
+      source: "The Bronze table bronze_ad_quality in Databricks, one row per asset submitted today (4,000 rows).",
+      structure:
+        "Three columns: ad_asset_id (string), review_score (double) and animation_seconds (integer). The file carries no types, so the columns are read as declared instead of arriving as text.",
+      fields: ["ad_asset_id", "review_score", "animation_seconds"],
+    },
+    technologies: ["Databricks", "Python", "PySpark", "Delta Lake"],
+    architecture: [
+      { label: "bronze_ad_quality", icon: "bronze", layer: "bronze", detail: "4,000 rows" },
+      { label: "Review score rule", icon: "validation", detail: "PASS, REVIEW, REJECT" },
+      { label: "Animation rule", icon: "validation", detail: "PASS, REVIEW" },
+      { label: "Rule runner and logging", icon: "transform", detail: "Logging kept outside the rules" },
+      { label: "Scored assets", icon: "curated", detail: "Two status columns" },
+    ],
+    concepts: [
+      "Business rules written once and kept separate from the code that applies them",
+      "The same rule applied to many different values",
+      "Rules that return a decision instead of printing it",
+      "Logging added around the rules instead of inside them",
+      "Thresholds that the rule owners can find and change",
+      "Revisiting a design for a much larger volume",
+    ],
+    dataQualityTechniques: [
+      "Explicit column types read as declared in the brief",
+      "Boundary checks: exactly 0.80 passes and exactly 0.50 goes to review",
+      "Every one of the 4,000 rows receives both statuses",
+    ],
+    dataQuality: {
+      dataValidation:
+        "Review score: 0.80 and above is PASS, from 0.50 up to 0.80 is REVIEW, below 0.50 is REJECT. Animation: 15 seconds and under is PASS, over 15 seconds is REVIEW (there is no reject). Rows A101 (0.91, 5), A102 (0.62, 18) and A103 (0.38, 25) must produce PASS/PASS, REVIEW/REVIEW and REJECT/REVIEW.",
+    },
+    transformations: [
+      {
+        title: "The two rules",
+        description:
+          "Rule one scores review_score into three statuses (PASS, REVIEW, REJECT) and rule two scores animation_seconds into two (PASS, REVIEW). Neither rule knows about the other, and both run on every asset.",
+      },
+    ],
+    // TODO: add `implementation` steps describing what your notebook actually does (the rules, how they are applied to every row, how logging is added, where the thresholds live).
+    // TODO: add `screenshots` (see the template below), `transformations` code from your notebook, and `results` with the real counts of PASS, REVIEW and REJECT.
+    // TODO: add the Approach Two notebook and your answers to the five questions as `learnings` or `challenges`, then set status to "complete".
+    // screenshots: [
+    //   { src: "/projects/Nordic/1.png", alt: "What the screenshot shows", caption: "Short step description" },
+    // ],
+    // github: "https://github.com/your-username/your-repo",
+  },
 ];
