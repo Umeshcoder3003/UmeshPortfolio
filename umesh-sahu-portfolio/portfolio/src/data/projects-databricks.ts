@@ -1274,13 +1274,13 @@ for file in dbutils.fs.ls(source):
     "Gold_energy contains 43 aggregated rows by producer and energy category, based on accepted records.",
     "The displayed Continental Pipeline Job runs succeeded; the latest displayed run completed in 1 minute 20 seconds.",
   ],
-  nextSteps: [
-    "Demonstrate metadata extensibility by inserting a sixteenth rule into dq_rules, rerunning the pipeline and verifying that the new rule column is generated without changing the execution loop.",
-    "Add the Silver_rejected record count and rule-failure frequency analysis after validating those figures from the actual table.",
-    "Review the Bronze write mode and confirm whether the intended ingestion behavior is append or overwrite before describing it as incremental.",
-    "Investigate and correct the noted energy_category and Coal aggregation discrepancies, then recapture the affected screenshots.",
-    "After these validations and screenshots are complete, update the project status to complete.",
-  ],
+   // Pending validation tasks:
+  // TODO: Demonstrate metadata extensibility by inserting a sixteenth rule into dq_rules.
+  // TODO: Verify Silver_rejected count and rule-failure frequencies.
+  // TODO: Confirm whether Bronze ingestion uses append or overwrite.
+  // TODO: Investigate energy_category and Coal aggregation discrepancies.
+  // TODO: Recapture affected screenshots and update status to complete.
   // github: "https://github.com/your-username/your-repo",
 },
-  ];
+];
+
