@@ -985,233 +985,308 @@ check_nordic(x)`,
     platform: "databricks",
     featured: true,
     summary:
-      "A Databricks pipeline that checks whether energy transaction data can be trusted, not just loaded. CSV files land unchanged in a Bronze table, data quality rules held in a table are applied as one Boolean column each to split accepted from rejected records in Silver, only accepted records are aggregated into Gold, processed files are archived, and a four-task job runs the chain. Based on a Databricks bootcamp case study.",
-    businessProblem:
-      "In the bootcamp scenario, a European power market clearinghouse received producer CSV files that loaded without error and had the correct types, yet it settled a payment for 500 MWh of solar generation timestamped just after midnight. Nothing between the file and the payment asked whether solar generation at midnight was possible, so loading data and trusting data had been treated as the same thing.",
-    objective:
-      "Build a three-layer pipeline that asks whether data can be believed: land files unchanged in Bronze, apply business rules that live in a table (not in the code) to split accepted from rejected records in Silver, and aggregate only accepted records in Gold, so that a new rule is a row in a table.",
-    dataset: {
-      source:
-        "CSV files in the incoming folder of the Unity Catalog volume Continental_files (catalog databricksprojects, schema continental), plus dq_rules.csv in the same volume.",
-      structure:
-        "Transactions have six columns: transaction_id, producer, country and energy_type (strings), kwh (double) and transaction_ts (timestamp), 166 rows in Bronze_energy. The rules table has rule_id, rule_name and condition (strings) and active (boolean), with 15 rules of which 14 are active.",
-      fields: ["transaction_id", "producer", "country", "energy_type", "kwh", "transaction_ts"],
+    "Built a metadata-driven data quality framework on Databricks using PySpark. Business validation rules are stored as configuration data in the dq_rules table and evaluated dynamically at runtime instead of being hardcoded in the transformation logic. The pipeline preserves source records in Bronze, generates rule-level Boolean results in Silver, separates accepted and rejected records, aggregates only validated data into Gold, archives processed files, and orchestrates the workflow through a four-task Databricks Job.",
+  businessProblem:
+    "In the bootcamp scenario, a European power market clearinghouse received producer CSV files that loaded without error and had the expected data types, yet a payment was settled for 500 MWh of solar generation timestamped just after midnight. The pipeline validated whether the files could be loaded, but it did not adequately validate whether the business data was trustworthy. The case study addresses this gap by separating business-rule metadata from the code that executes those rules.",
+  objective:
+    "Build a Bronze-Silver-Gold pipeline with a reusable, metadata-driven validation layer. Store business rules and their active status in the dq_rules table, evaluate active conditions dynamically in PySpark, retain rule-level outcomes for traceability, separate accepted and rejected records, and publish Gold aggregates using accepted records only. The intended design allows a new validation rule to be introduced as a metadata row rather than by adding another hardcoded condition to the notebook.",
+  dataset: {
+    source:
+      "Transaction CSV files in the incoming folder of the Unity Catalog volume Continental_files (catalog databricksprojects, schema continental), plus dq_rules.csv in the same volume.",
+    structure:
+      "Transactions contain six columns: transaction_id, producer, country and energy_type (strings), kwh (double), and transaction_ts (timestamp). Bronze_energy contains 166 rows. The dq_rules table contains rule_id, rule_name and condition (strings), plus active (boolean); 15 rules are configured and 14 are active.",
+    fields: ["transaction_id", "producer", "country", "energy_type", "kwh", "transaction_ts"],
+  },
+  technologies: [
+    "Databricks",
+    "Serverless Compute",
+    "PySpark",
+    "Spark SQL",
+    "Delta Lake",
+    "Unity Catalog",
+    "Databricks Jobs",
+    "Python",
+  ],
+  architecture: [
+    {
+      label: "Incoming CSV Files",
+      icon: "file",
+      detail: "Transaction files and dq_rules.csv in a Unity Catalog volume",
     },
-    technologies: [
-      "Databricks",
-      "Serverless Compute",
-      "PySpark",
-      "Spark SQL",
-      "Delta Lake",
-      "Unity Catalog",
-      "Databricks Jobs",
-      "Python",
-    ],
-    architecture: [
-      { label: "Incoming CSV Files", icon: "file", detail: "Unity Catalog volume" },
-      { label: "Bronze_energy", icon: "bronze", layer: "bronze", detail: "As received, bad rows included" },
-      { label: "dq_rules", icon: "quality", detail: "Rules held as data" },
-      { label: "Silver Accepted / Rejected", icon: "silver", layer: "silver", detail: "One Boolean column per rule" },
-      { label: "Gold_energy", icon: "gold", layer: "gold", detail: "Accepted records only" },
-      { label: "Archive", icon: "storage", detail: "Processed files moved" },
-    ],
-    concepts: [
-      "Data quality rules stored in a table and applied by a loop, not hardcoded",
-      "One Boolean column per rule, so a rejected row carries its own reasons",
-      "Splitting accepted and rejected records instead of dropping bad ones",
-      "A declared schema for both the rules file and the transaction files",
-      "Treating a null rule result as a failure",
-      "Aggregating only validated data in Gold",
-      "A four-task job that runs Bronze, Silver, Gold and archive in order",
-    ],
-    dataQualityTechniques: [
-      "Rules read from the dq_rules table; the 14 active rules are applied and the inactive one (R-115) is skipped",
-      "Rejected rows are kept in Silver_rejected with a true/false column for every rule",
-      "Null results count as failures (coalesce to false)",
-      "Declared schemas for the rules file and the transaction files",
-      "Gold built only from Silver_accepted",
-    ],
-    implementation: [
-      "Created the catalog, schema and volume with CREATE ... IF NOT EXISTS and set the path to dq_rules.csv in the Continental_files volume.",
-      "Read dq_rules.csv with an explicit four-column schema (rule_id, rule_name and condition as strings, active as boolean) and saved it as the table dq_rules.",
-      "In the Bronze notebook, declared the six-column transaction schema, listed the incoming folder, read every CSV in it with the header and that schema, and saved the result as the table Bronze_energy.",
-      "In the Silver notebook, read Bronze_energy and the rules table, collected the rules to the driver, and looped over the active ones, adding a Boolean column named after each rule id with expr(condition).",
-      "Built Silver_accepted by filtering on each active rule column being True, and wrote it as a table.",
-      "Built Silver_rejected by combining every active condition with AND, each wrapped in coalesce(..., false), and keeping the rows that fail; wrote it as a table.",
-      "In the Gold notebook, read Silver_accepted, grouped by producer and energy type, summed kwh, converted it to MWh, counted the transactions and wrote the result as Gold_energy.",
-      "Wrote an archive notebook that lists the incoming folder, skips folders and moves each file to the Archive folder with dbutils.fs.mv.",
-      "Created the job Continental Pipeline with four serverless notebook tasks in sequence (Bronze_continental, Silver_continental, Continental_gold, Archival_files) and ran it manually.",
-    ],
-    screenshots: [
-      {
-        src: "/projects/Continental/1.png",
-        alt: "Notebook cell setting the catalog, volume and schema names, building the path to dq_rules.csv and running CREATE CATALOG, SCHEMA and VOLUME IF NOT EXISTS",
-        caption: "Setup: the notebook creates the catalog, schema and volume if they do not exist and builds the path to dq_rules.csv in the Continental_files volume",
-      },
-      {
-        src: "/projects/Continental/2.png",
-        alt: "Cell defining a four-column schema for the rules file, reading dq_rules.csv into a DataFrame, saving it as a table and displaying the first rules R-101 and R-102",
-        caption: "Rules table: dq_rules.csv is read with a declared four-column schema (active as a boolean) and saved as the table dq_rules; the first rows are R-101 Transaction ID Required and R-102 Producer Required",
-      },
-      {
-        src: "/projects/Continental/3.png",
-        alt: "Cell declaring a six-column transaction schema, listing the incoming folder and reading its CSV files with the schema into the Bronze_energy table",
-        caption: "Bronze load: the six-column schema is declared (kwh as double, the timestamp as TimestampType), the incoming folder is listed, and all CSV files in it are read and saved as the table Bronze_energy",
-      },
-      {
-        src: "/projects/Continental/4.png",
-        alt: "Bronze_energy table with 166 rows including a null timestamp for TXN00011, a null producer for TXN00012 and a kwh of minus 100",
-        caption: "Bronze result: 166 rows as received, including TXN00011 with a null timestamp and TXN00012 with a null producer and a kwh of -100",
-      },
-      {
-        src: "/projects/Continental/5.png",
-        alt: "Silver notebook cell reading the Bronze_energy table and displaying transaction_id, producer, country, energy_type, kwh and transaction_ts",
-        caption: "Silver start: the Bronze_energy table is read into a DataFrame, ready for validation",
-      },
-      {
-        src: "/projects/Continental/6.png",
-        alt: "Cell reading dq_rules, collecting the rules and looping over active ones to add a column per rule with expr, with the printed rule list showing R-101 to R-114 active and R-115 inactive",
-        caption: "Rules as data: the rules table is collected into Python and, for each active rule, a Boolean column named after the rule id is added; the printed list shows R-101 to R-114 active and R-115 inactive",
-      },
-      {
-        src: "/projects/Continental/7.png",
-        alt: "Table of 166 rows with a true or false column for each rule such as R-101, R-102 and R-103, where the row with a null producer shows false for R-102",
-        caption: "Rule results: every row now carries a true/false column per rule (166 rows); the row with a null producer shows R-102 as false",
-      },
-      {
-        src: "/projects/Continental/8.png",
-        alt: "Cell looping over the rules and filtering the DataFrame on each active rule column being True, then saving the result as Silver_accepted",
-        caption: "Accepted: a loop filters on each active rule column being True and the result is written to the table Silver_accepted",
-      },
-      {
-        src: "/projects/Continental/9.png",
-        alt: "Silver_accepted result with 131 rows and the rule columns R-101 to R-104 all true",
-        caption: "Accepted result: 131 rows pass every active rule, shown with their rule columns",
-      },
-      {
-        src: "/projects/Continental/10.png",
-        alt: "Cell combining the active rule conditions with AND using coalesce to false, filtering the rows that fail, and saving them as Silver_rejected, with rejected rows such as TXN00011, TXN00012, TXN00013 and TXN00019",
-        caption: "Rejected: the active conditions are combined with AND, each wrapped in coalesce(..., false) so nulls count as failures, and rows that fail are written to Silver_rejected; the rows shown include a null timestamp, a null producer, a solar record at 04:50 and a 15,000 kWh record",
-      },
-      {
-        src: "/projects/Continental/11.png",
-        alt: "Gold notebook cell reading Silver_accepted, grouping by producer and energy type, summing kwh, computing megawatt hours, counting transactions and writing Gold_energy",
-        caption: "Gold: Silver_accepted is grouped by producer and energy type, with total_kwh, total_mwh (kWh divided by 1,000) and transaction_count, and written to Gold_energy",
-      },
-      {
-        src: "/projects/Continental/12.png",
-        alt: "Gold_energy table with 43 rows showing producer, energy_category, total_kwh, total_mwh and transaction_count",
-        caption: "Gold result: 43 rows of totals per producer and energy category, built only from accepted records",
-      },
-      {
-        src: "/projects/Continental/13.png",
-        alt: "Archive notebook that lists the incoming folder, skips folders and moves each file to the Archive folder with dbutils.fs.mv",
-        caption: "Archive: the notebook loops over the incoming folder, skips directories and moves each file to the Archive folder with dbutils.fs.mv (the output below the cell is from an earlier run)",
-      },
-      {
-        src: "/projects/Continental/14.png",
-        alt: "Job Continental Pipeline showing four serverless tasks in sequence: Bronze_continental, Silver_continental, Continental_gold and Archival_files",
-        caption: "Job: Continental Pipeline runs four serverless notebook tasks in order: Bronze, Silver, Gold, then Archival_files",
-      },
-      {
-        src: "/projects/Continental/15.png",
-        alt: "Job run history chart with three green runs and a table listing succeeded manual runs of 1m 20s on 12 December and 46s on 11 December, with the Archival_files task appearing only in the latest run",
-        caption: "Run history: all runs succeeded, including 1m 20s on 12 December and 46s on 11 December; the Archival_files task appears only in the most recent run",
-      },
-    ],
-    transformations: [
-      {
-        title: "Apply the rules as data",
-        description:
-          "The active rules are read from the dq_rules table and each one becomes a Boolean column named after its rule id, so adding a rule means adding a row to the table, with no change to this code.",
-        language: "python",
-        code: `df = spark.read.table("databricksprojects.continental.dq_rules")
-rules_df = df.collect()
+    {
+      label: "dq_rules",
+      icon: "quality",
+      detail: "Metadata/configuration table containing rule IDs, names, conditions and active flags",
+    },
+    {
+      label: "Bronze_energy",
+      icon: "bronze",
+      layer: "bronze",
+      detail: "Source transactions loaded with an explicit schema; source issues are retained",
+    },
+    {
+      label: "Metadata-Driven Validation",
+      icon: "quality",
+      detail: "PySpark reads active rules and evaluates each condition dynamically",
+    },
+    {
+      label: "Silver_accepted / Silver_rejected",
+      icon: "silver",
+      layer: "silver",
+      detail: "Rule-level Boolean outcomes support accepted/rejected separation",
+    },
+    {
+      label: "Gold_energy",
+      icon: "gold",
+      layer: "gold",
+      detail: "Aggregates generated from accepted records only",
+    },
+    {
+      label: "Archive",
+      icon: "storage",
+      detail: "Processed incoming files moved to the Archive folder",
+    },
+  ],
+  concepts: [
+    "Metadata-driven data quality: business rules are stored as rows in dq_rules rather than hardcoded in the notebook",
+    "Dynamic rule execution using the active flag, a Python loop and Spark expr()",
+    "One Boolean result column per active rule to make validation outcomes visible at record level",
+    "Accepted and rejected record separation instead of silently dropping invalid data",
+    "Explicit schemas for both transaction files and the rules file",
+    "Null rule results treated as failures using coalesce(..., false)",
+    "Gold aggregations built only from Silver_accepted",
+    "Four-task Databricks Job orchestrating Bronze, Silver, Gold and archive notebooks",
+  ],
+  dataQualityTechniques: [
+    "Metadata-driven rule configuration: dq_rules stores rule_id, rule_name, condition and active status; the execution notebook reads the table at runtime",
+    "Dynamic rule evaluation: the 14 active rules are applied through a loop; inactive rule R-115 is skipped",
+    "Rule-level traceability: each active rule produces its own true/false column on the Silver validation DataFrame",
+    "Accepted/rejected separation: records passing every active rule are written to Silver_accepted; failing records are retained in Silver_rejected",
+    "Null-safe validation: coalesce(condition, false) makes a null rule result count as a failed validation",
+    "Schema validation: explicit schemas are applied when reading transaction CSV files and dq_rules.csv",
+    "Trusted aggregation: Gold_energy is calculated from Silver_accepted only",
+  ],
+  implementation: [
+    "Created the catalog, schema and Unity Catalog volume using CREATE ... IF NOT EXISTS, and configured the path to dq_rules.csv in the Continental_files volume.",
+    "Read dq_rules.csv with an explicit four-column schema (rule_id, rule_name and condition as strings; active as boolean) and saved it as the dq_rules table.",
+    "In the Bronze notebook, declared the six-column transaction schema, listed the incoming folder, read the CSV files with headers and the declared schema, and saved the records to Bronze_energy.",
+    "In the Silver notebook, read Bronze_energy and dq_rules. The rules were collected to the driver, and the notebook iterated over active rules, evaluating each condition with expr() and adding a Boolean column named after its rule ID.",
+    "Built Silver_accepted by retaining records for which every active rule column was true.",
+    "Built Silver_rejected by combining active rule conditions with AND, wrapping each condition in coalesce(..., false), and retaining records that failed at least one condition.",
+    "In the Gold notebook, read Silver_accepted, grouped records by producer and energy type, summed kWh, calculated MWh, counted transactions and wrote Gold_energy.",
+    "Created an archive notebook that lists the incoming folder, skips directories and moves each file to the Archive folder with dbutils.fs.mv.",
+    "Created the Continental Pipeline Databricks Job with four serverless notebook tasks in sequence: Bronze_continental, Silver_continental, Continental_gold and Archival_files. The job was run manually.",
+  ],
+  screenshots: [
+    {
+      src: "/projects/Continental/1.png",
+      alt: "Notebook cell setting the catalog, volume and schema names, building the path to dq_rules.csv and running CREATE CATALOG, SCHEMA and VOLUME IF NOT EXISTS",
+      caption: "Environment setup: creates the catalog, schema and volume if they do not exist, then builds the path to dq_rules.csv in the Continental_files volume",
+    },
+    {
+      src: "/projects/Continental/2.png",
+      alt: "Cell defining a four-column schema for the rules file, reading dq_rules.csv into a DataFrame, saving it as a table and displaying the first rules R-101 and R-102",
+      caption: "Rule metadata: reads dq_rules.csv with an explicit schema and saves it as dq_rules. The table holds rule IDs, names, conditions and active flags.",
+    },
+    {
+      src: "/projects/Continental/3.png",
+      alt: "Cell declaring a six-column transaction schema, listing the incoming folder and reading its CSV files with the schema into the Bronze_energy table",
+      caption: "Bronze ingestion: declares the transaction schema and loads incoming CSV files into Bronze_energy",
+    },
+    {
+      src: "/projects/Continental/4.png",
+      alt: "Bronze_energy table with 166 rows including a null timestamp for TXN00011, a null producer for TXN00012 and a kwh of minus 100",
+      caption: "Bronze data: 166 source rows are retained, including records with a missing timestamp, missing producer and negative kWh value",
+    },
+    {
+      src: "/projects/Continental/5.png",
+      alt: "Silver notebook cell reading the Bronze_energy table and displaying transaction_id, producer, country, energy_type, kwh and transaction_ts",
+      caption: "Silver validation input: reads Bronze_energy before applying the configured data quality rules",
+    },
+    {
+      src: "/projects/Continental/6.png",
+      alt: "Cell reading dq_rules, collecting the rules and looping over active ones to add a column per rule with expr, with the printed rule list showing R-101 to R-114 active and R-115 inactive",
+      caption: "Metadata-driven execution: reads rule definitions from dq_rules, skips inactive R-115, and dynamically evaluates active rules R-101 to R-114 using expr()",
+    },
+    {
+      src: "/projects/Continental/7.png",
+      alt: "Table of 166 rows with a true or false column for each rule such as R-101, R-102 and R-103, where the row with a null producer shows false for R-102",
+      caption: "Rule-level results: each transaction receives a true/false result for every active rule, making individual validation failures visible",
+    },
+    {
+      src: "/projects/Continental/8.png",
+      alt: "Cell looping over the rules and filtering the DataFrame on each active rule column being True, then saving the result as Silver_accepted",
+      caption: "Accepted records: filters for records that pass every active metadata-driven rule and writes them to Silver_accepted",
+    },
+    {
+      src: "/projects/Continental/9.png",
+      alt: "Silver_accepted result with 131 rows and the rule columns R-101 to R-104 all true",
+      caption: "Accepted result: 131 records pass all active rules",
+    },
+    {
+      src: "/projects/Continental/10.png",
+      alt: "Cell combining the active rule conditions with AND using coalesce to false, filtering the rows that fail, and saving them as Silver_rejected",
+      caption: "Rejected records: combines active conditions with null-safe evaluation so null results count as failures, then writes failed records and their rule outcomes to Silver_rejected",
+    },
+    {
+      src: "/projects/Continental/11.png",
+      alt: "Gold notebook cell reading Silver_accepted, grouping by producer and energy type, summing kwh, computing megawatt hours, counting transactions and writing Gold_energy",
+      caption: "Gold transformation: aggregates only Silver_accepted records by producer and energy type, calculating total kWh, total MWh and transaction count",
+    },
+    {
+      src: "/projects/Continental/12.png",
+      alt: "Gold_energy table with 43 rows showing producer, energy_category, total_kwh, total_mwh and transaction_count",
+      caption: "Gold output: 43 aggregated rows built from accepted records",
+    },
+    {
+      src: "/projects/Continental/13.png",
+      alt: "Archive notebook that lists the incoming folder, skips folders and moves each file to the Archive folder with dbutils.fs.mv",
+      caption: "File archival: moves files from incoming to Archive after processing using dbutils.fs.mv",
+    },
+    {
+      src: "/projects/Continental/14.png",
+      alt: "Job Continental Pipeline showing four serverless tasks in sequence: Bronze_continental, Silver_continental, Continental_gold and Archival_files",
+      caption: "Orchestration: the four-task Continental Pipeline Job runs Bronze, Silver, Gold and archival notebooks in sequence",
+    },
+    {
+      src: "/projects/Continental/15.png",
+      alt: "Job run history chart with successful manual runs and the Archival_files task appearing in the latest run",
+      caption: "Job execution: the displayed manual runs succeeded; the archive task appears in the latest run shown",
+    },
+  ],
+  transformations: [
+    {
+      title: "Read and execute validation rules from metadata",
+      description:
+        "The dq_rules table acts as the rule configuration layer. The notebook reads the configured rules, checks the active flag and dynamically evaluates each active condition with expr(). Each rule creates a Boolean result column named after its rule ID. The conditions are not individually hardcoded in the execution loop.",
+      language: "python",
+      code: `rules_df = spark.read.table("databricksprojects.continental.dq_rules").collect()
 
-for i in rules_df:
-    if i["active"]:
-        silver_df = silver_df.withColumn(i["rule_id"], expr(i["condition"]))`,
-      },
-      {
-        title: "Keep only the records that pass every active rule",
-        description:
-          "Each active rule column is used as a filter, so a record reaches Silver_accepted only if every active rule returned true. A null result is filtered out as well.",
-        language: "python",
-        code: `Silver_accepted = silver_df
-for i in rules_df:
-    if i["active"]:
-        Silver_accepted = Silver_accepted.filter(col(i["rule_id"]) == True)
+for rule in rules_df:
+    if rule["active"]:
+        silver_df = silver_df.withColumn(
+            rule["rule_id"],
+            expr(rule["condition"])
+        )`,
+    },
+    {
+      title: "Build the accepted dataset",
+      description:
+        "A record is accepted only when every active rule result is true. The rule columns remain available for validation traceability.",
+      language: "python",
+      code: `Silver_accepted = silver_df
 
-Silver_accepted.write.mode("overwrite").saveAsTable("databricksprojects.continental.Silver_accepted")`,
-      },
-      {
-        title: "Keep the rejected records and their reasons",
-        description:
-          "All active conditions are joined with AND, each wrapped in coalesce so a null result counts as false. Rows that fail are written to Silver_rejected with the rule columns kept, so each carries the reason it was held back.",
-        language: "python",
-        code: `active_rules = [i for i in df.collect() if i["active"]]
-combined = " AND ".join(f"coalesce(({r['condition']}), false)" for r in active_rules)
+for rule in rules_df:
+    if rule["active"]:
+        Silver_accepted = Silver_accepted.filter(
+            col(rule["rule_id"]) == True
+        )
 
-Silver_rejected = silver_df.filter(~expr(combined)) if combined else silver_df.limit(0)
-Silver_rejected.write.mode("overwrite").saveAsTable("databricksprojects.continental.Silver_rejected")`,
-      },
-      {
-        title: "Aggregate accepted records into Gold",
-        description:
-          "Gold reads only Silver_accepted and totals the energy per producer and energy type, with a megawatt-hour figure and a transaction count.",
-        language: "python",
-        code: `gold_df = spark.read.table("databricksprojects.continental.Silver_accepted")
+Silver_accepted.write.mode("overwrite").saveAsTable(
+    "databricksprojects.continental.Silver_accepted"
+)`,
+    },
+    {
+      title: "Quarantine rejected records with rule outcomes",
+      description:
+        "The active conditions are combined with AND. Each condition is wrapped in coalesce(..., false), so null evaluation results are treated as failures. The rejected records are retained in Silver_rejected rather than discarded.",
+      language: "python",
+      code: `active_rules = [rule for rule in rules_df if rule["active"]]
 
-gold_energy = (gold_df.groupBy("producer", "energy_type")
-    .agg(sum(col("kwh")).alias("total_kwh"),
-         round(sum(col("kwh") / 1000), 2).alias("total_mwh"),
-         count("transaction_id").alias("transaction_count"))
-    .withColumnRenamed("energy_type", "energy_category"))
+combined_condition = " AND ".join(
+    f"coalesce(({rule['condition']}), false)"
+    for rule in active_rules
+)
 
-gold_energy.write.mode("overwrite").saveAsTable("databricksprojects.continental.Gold_energy")`,
-      },
-      {
-        title: "Move processed files to the archive",
-        description:
-          "Every file in the incoming folder is moved to the Archive folder, so the next run does not read it again and the original files stay available.",
-        language: "python",
-        code: `source  = '/Volumes/databricksprojects/continental/continental_files/incoming/'
-archive = '/Volumes/databricksprojects/continental/continental_files/Archive/'
+Silver_rejected = (
+    silver_df.filter(~expr(combined_condition))
+    if combined_condition
+    else silver_df.limit(0)
+)
+
+Silver_rejected.write.mode("overwrite").saveAsTable(
+    "databricksprojects.continental.Silver_rejected"
+)`,
+    },
+    {
+      title: "Aggregate validated records into Gold",
+      description:
+        "Gold reads only Silver_accepted and calculates energy totals by producer and energy type. Rejected records do not contribute to the published aggregates.",
+      language: "python",
+      code: `gold_df = spark.read.table(
+    "databricksprojects.continental.Silver_accepted"
+)
+
+gold_energy = (
+    gold_df.groupBy("producer", "energy_type")
+    .agg(
+        sum(col("kwh")).alias("total_kwh"),
+        round(sum(col("kwh") / 1000), 2).alias("total_mwh"),
+        count("transaction_id").alias("transaction_count")
+    )
+    .withColumnRenamed("energy_type", "energy_category")
+)
+
+gold_energy.write.mode("overwrite").saveAsTable(
+    "databricksprojects.continental.Gold_energy"
+)`,
+    },
+    {
+      title: "Archive processed source files",
+      description:
+        "The archive notebook lists files in the incoming folder, skips directories and moves processed files to Archive so they are not picked up again by the next run.",
+      language: "python",
+      code: `source = "/Volumes/databricksprojects/continental/continental_files/incoming/"
+archive = "/Volumes/databricksprojects/continental/continental_files/Archive/"
 
 for file in dbutils.fs.ls(source):
-    if not file.name.endswith('/'):
+    if not file.name.endswith("/"):
         target_path = f"{archive.rstrip('/')}/{file.name}"
         dbutils.fs.mv(file.path, target_path)`,
-      },
-    ],
-    dataQuality: {
-      nullHandling:
-        "The accepted filter keeps only rows where every active rule column is true, and the rejected filter wraps each condition in coalesce(..., false), so a null result counts as a failure.",
-      invalidRecords:
-        "Records such as a null producer, a negative kWh value, a missing timestamp, a solar record timestamped at 04:50 and a 15,000 kWh record are excluded from Silver_accepted.",
-      schemaValidation:
-        "Both the rules file and the transaction files are read with a declared schema (kwh as double, the timestamp as TimestampType, active as boolean) instead of inferred types.",
-      dataValidation:
-        "Fourteen of the fifteen rules are active; R-115 is inactive and skipped. Each rule's result is stored as its own true/false column.",
-      quarantine:
-        "Rejected rows are written to the table Silver_rejected with every rule column kept, so each row carries the reason it was held back.",
     },
-    learnings: [
-      "Keeping business rules in a table so that a new rule does not change the pipeline code",
-      "Turning each rule into a Boolean column so rejected rows explain themselves",
-      "Treating null rule results as failures",
-      "Building Gold only from validated data",
-      "Running Bronze, Silver, Gold and an archive step as one ordered job",
-    ],
-    results: [
-      "Bronze_energy loaded 166 rows, including rows with a null producer, a negative kWh value and a missing timestamp.",
-      "Silver_accepted holds 131 rows that pass every active rule, so 35 of the 166 rows did not pass (166 minus 131; the case study brief also gives 35 failing records).",
-      "Gold_energy holds 43 rows of totals per producer and energy category.",
-      "The four-task Continental Pipeline job succeeded on every run shown (1m 20s on 12 December and 46s on 11 December).",
-    ],
-    // TODO: show the Silver_rejected row count and which rules failed most often, then add it to results.
-    // TODO: demonstrate the "sixteenth rule": insert a row into dq_rules, rerun the job and show that no code changed.
-    // TODO: fix the items in the notes (Bronze append, energy_category Solar or Other, the Coal row in Gold), recapture screenshots 3, 12 and 13, then set status to "complete".
-    // github: "https://github.com/your-username/your-repo",
+  ],
+  dataQuality: {
+    metadataDrivenRules:
+      "Business validation logic is stored in the dq_rules table as metadata: rule_id, rule_name, condition and active. The Silver notebook reads the rules at runtime and evaluates active conditions dynamically with expr(), separating rule configuration from execution logic.",
+    ruleActivation:
+      "Fourteen of the fifteen configured rules are active. R-115 is inactive and skipped by the execution loop.",
+    ruleLevelTraceability:
+      "Each active rule produces its own Boolean result column, allowing validation outcomes to be inspected at transaction level.",
+    nullHandling:
+      "The accepted filter retains only rows where every active rule column is true. The rejected condition uses coalesce(..., false), so a null evaluation is treated as a failure.",
+    invalidRecords:
+      "Examples of rejected data include a null producer, a negative kWh value, a missing timestamp, a solar record timestamped at 04:50 and a 15,000 kWh record.",
+    schemaValidation:
+      "Both the rules file and transaction files are read with declared schemas instead of relying on schema inference. The transaction schema uses double for kwh and TimestampType for transaction_ts; the rules schema uses boolean for active.",
+    quarantine:
+      "Rejected records are written to Silver_rejected with their rule result columns retained, so failed records are available for investigation.",
+    trustedGold:
+      "Gold_energy is populated from Silver_accepted only, preventing records that fail the configured validation rules from contributing to the aggregates.",
   },
+  learnings: [
+    "Designing a metadata-driven validation pattern that separates business-rule configuration from PySpark execution logic",
+    "Using a configuration table and active flag to control which rules execute",
+    "Evaluating configurable Spark SQL expressions dynamically with expr()",
+    "Producing rule-level Boolean outcomes to make record failures easier to investigate",
+    "Treating null rule evaluations as validation failures",
+    "Retaining rejected records for investigation rather than dropping them",
+    "Building Gold aggregates only from validated Silver records",
+    "Orchestrating ingestion, validation, aggregation and archival through Databricks Jobs",
+  ],
+  results: [
+    "Bronze_energy loaded 166 transaction rows, retaining source records that included data quality issues.",
+    "Silver_accepted contains 131 records that passed every active rule.",
+    "Based on the Bronze and accepted counts, 35 records did not pass validation (166 minus 131).",
+    "Gold_energy contains 43 aggregated rows by producer and energy category, based on accepted records.",
+    "The displayed Continental Pipeline Job runs succeeded; the latest displayed run completed in 1 minute 20 seconds.",
+  ],
+  nextSteps: [
+    "Demonstrate metadata extensibility by inserting a sixteenth rule into dq_rules, rerunning the pipeline and verifying that the new rule column is generated without changing the execution loop.",
+    "Add the Silver_rejected record count and rule-failure frequency analysis after validating those figures from the actual table.",
+    "Review the Bronze write mode and confirm whether the intended ingestion behavior is append or overwrite before describing it as incremental.",
+    "Investigate and correct the noted energy_category and Coal aggregation discrepancies, then recapture the affected screenshots.",
+    "After these validations and screenshots are complete, update the project status to complete.",
+  ],
+  // github: "https://github.com/your-username/your-repo",
+},
 ];
