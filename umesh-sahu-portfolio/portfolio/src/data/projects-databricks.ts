@@ -793,62 +793,425 @@ select * from (
     // TODO: add the simulated 4 AM bulk UPDATE, the change-feed read (table_changes), the RESTORE, and the deep clone of the corrupted version, then set status to "complete".
     // github: "https://github.com/your-username/your-repo",
   },
-    {
+      {
     slug: "nordicstream-ad-quality-scoring",
     title: "NordicStream: Ad Quality Scoring Rules on Databricks",
     status: "in-progress",
     platform: "databricks",
     featured: true,
     summary:
-      "A Databricks notebook that scores advertising assets against two business rules, a review score check and an animation length check, and produces a status column for each. The rules are written to be read and changed by the team that owns them, with logging kept apart from the rule logic, and the design is then revisited for a much larger daily volume. Based on a Databricks bootcamp case study.",
+      "A Databricks notebook that scores advertising assets against two business rules, a review score check and an animation length check. A CSV of 4,000 assets is loaded into a Delta table with a declared schema, each rule is a function that returns a status, and a decorator announces when the checks start and finish without touching the rules. Based on a Databricks bootcamp case study.",
     businessProblem:
       "In the bootcamp scenario, an advertising exchange checks every submitted asset before it can run. The checks were done by hand, which stops working at about four thousand assets a day. The rules belong to the Ad Quality team, who change the thresholds and read the implementation themselves, and the exchange is about to open to self-serve advertisers and grow to tens of millions of assets a day.",
     objective:
       "Apply both rules to every row of bronze_ad_quality and produce the two status columns exactly as specified, written so that a third rule can be added without editing the first two, the part that walks the queue, or the logging, and so that someone who owns the thresholds can find and change them.",
     dataset: {
-      source: "The Bronze table bronze_ad_quality in Databricks, one row per asset submitted today (4,000 rows).",
+      source:
+        "bronze_ad_quality.csv in the Unity Catalog volume nordicstreamvol (catalog databricksprojects, schema nordicstream), loaded into the Delta table bronze_ad_quality.",
       structure:
-        "Three columns: ad_asset_id (string), review_score (double) and animation_seconds (integer). The file carries no types, so the columns are read as declared instead of arriving as text.",
+        "Three columns: ad_asset_id (string), review_score (double) and animation_seconds (integer). The file carries no types, so they are declared. The table holds 4,000 rows, one per asset submitted.",
       fields: ["ad_asset_id", "review_score", "animation_seconds"],
     },
-    technologies: ["Databricks", "Python", "PySpark", "Delta Lake"],
+    technologies: [
+      "Databricks",
+      "Serverless Compute",
+      "Python",
+      "PySpark",
+      "Delta Lake",
+      "Unity Catalog",
+    ],
     architecture: [
-      { label: "bronze_ad_quality", icon: "bronze", layer: "bronze", detail: "4,000 rows" },
-      { label: "Review score rule", icon: "validation", detail: "PASS, REVIEW, REJECT" },
-      { label: "Animation rule", icon: "validation", detail: "PASS, REVIEW" },
-      { label: "Rule runner and logging", icon: "transform", detail: "Logging kept outside the rules" },
-      { label: "Scored assets", icon: "curated", detail: "Two status columns" },
+      { label: "bronze_ad_quality.csv", icon: "file", detail: "Unity Catalog volume" },
+      { label: "bronze_ad_quality", icon: "bronze", layer: "bronze", detail: "4,000 rows, declared schema" },
+      { label: "check_review", icon: "validation", detail: "PASS, REVIEW, REJECT" },
+      { label: "check_animation", icon: "validation", detail: "PASS, REVIEW" },
+      { label: "check_logging", icon: "transform", detail: "Decorator, outside the rules" },
     ],
     concepts: [
-      "Business rules written once and kept separate from the code that applies them",
-      "The same rule applied to many different values",
-      "Rules that return a decision instead of printing it",
-      "Logging added around the rules instead of inside them",
-      "Thresholds that the rule owners can find and change",
-      "Revisiting a design for a much larger volume",
+      "Declaring a schema for a CSV that carries no types",
+      "Verifying a load with a row count, the schema and a sample of rows",
+      "Business rules written as functions that return a status instead of printing it",
+      "A decorator that adds logging around a function without changing its logic",
+      "Collecting a DataFrame into Python rows to apply row-by-row rules (suitable at this volume)",
     ],
     dataQualityTechniques: [
-      "Explicit column types read as declared in the brief",
-      "Boundary checks: exactly 0.80 passes and exactly 0.50 goes to review",
-      "Every one of the 4,000 rows receives both statuses",
+      "Schema declared (string, double, integer) instead of inferred from the CSV",
+      "Row count, printSchema and a three-row sample checked right after the load",
+      "Sample rows A101 to A103 compared with the expected outputs in the case study",
     ],
-    dataQuality: {
-      dataValidation:
-        "Review score: 0.80 and above is PASS, from 0.50 up to 0.80 is REVIEW, below 0.50 is REJECT. Animation: 15 seconds and under is PASS, over 15 seconds is REVIEW (there is no reject). Rows A101 (0.91, 5), A102 (0.62, 18) and A103 (0.38, 25) must produce PASS/PASS, REVIEW/REVIEW and REJECT/REVIEW.",
-    },
-    transformations: [
+    implementation: [
+      "Set the catalog (databricksprojects), schema (nordicstream) and volume (nordicstreamvol), built the path to bronze_ad_quality.csv and the target table name, and started with CREATE CATALOG IF NOT EXISTS.",
+      "Declared a three-field schema (ad_asset_id as string, review_score as double, animation_seconds as integer), read the CSV with a header and that schema, and wrote it as the Delta table bronze_ad_quality in overwrite mode.",
+      "Verified the load: read the table back, printed the row count (4,000) and the schema, and displayed the first three rows (A101, A102 and A103).",
+      "Read the table into a DataFrame and displayed it to inspect the assets and their values.",
+      "Collected the DataFrame into a Python list of rows and printed the first review score (0.91).",
+      "Defined check_review (PASS, REVIEW or REJECT from the review score) and check_animation (PASS or REVIEW from the animation length), each returning its status.",
+      "Defined a check_logging decorator that prints Check started before and Check completed after a function runs, and returns the function's result.",
+      "Wrote check_nordic, decorated with check_logging, which walks the first ten rows, applies both rules to each and prints the two statuses, then ran it.",
+    ],
+    screenshots: [
       {
-        title: "The two rules",
-        description:
-          "Rule one scores review_score into three statuses (PASS, REVIEW, REJECT) and rule two scores animation_seconds into two (PASS, REVIEW). Neither rule knows about the other, and both run on every asset.",
+        src: "/projects/Nordic/1.png",
+        alt: "Notebook setup cell with a description of the setup, then variables for the catalog databricksprojects, schema nordicstream, volume nordicstreamvol, the CSV path and the target table, followed by CREATE CATALOG IF NOT EXISTS",
+        caption: "Setup: the catalog, schema and volume names are set once, the paths to bronze_ad_quality.csv and the target table are built from them, and the cell starts by creating the catalog if it does not exist",
+      },
+      {
+        src: "/projects/Nordic/2.png",
+        alt: "Cell declaring a schema with ad_asset_id as string, review_score as double and animation_seconds as integer, reading the CSV with a header and that schema, and writing it to the table in overwrite mode",
+        caption: "Load: the CSV carries no types, so a three-field schema is declared instead of inferred, and the file is saved as the Delta table bronze_ad_quality",
+      },
+      {
+        src: "/projects/Nordic/3.png",
+        alt: "Verify cell output showing the volume path, rows 4000, the schema of ad_asset_id string, review_score double and animation_seconds integer, and the first three rows A101, A102 and A103",
+        caption: "Verification: the table holds 4,000 rows with the declared column types, and the first rows are A101 (0.91, 5), A102 (0.62, 18) and A103 (0.38, 25)",
+      },
+      {
+        src: "/projects/Nordic/4.png",
+        alt: "Cell reading the table into a DataFrame and displaying it, with a table of ad_asset_id, review_score and animation_seconds for rows 82 to 94",
+        caption: "Inspect: the table is read back into a DataFrame and displayed, with the asset id, review score and animation length for each row (rows 82 to 94 shown)",
+      },
+      {
+        src: "/projects/Nordic/5.png",
+        alt: "Cell collecting the DataFrame into a list x and printing it, showing a long list of Row objects with ad_asset_id, review_score and animation_seconds",
+        caption: "Collect: df.collect() turns the 4,000 rows into a Python list that the rule functions can walk through",
+      },
+      {
+        src: "/projects/Nordic/6.png",
+        alt: "A cell printing the first review score 0.91, and a cell defining check_review with thresholds 0.80 and 0.50 and check_animation with a threshold of 15 seconds, each returning a status",
+        caption: "Rules: check_review returns PASS, REVIEW or REJECT from the review score, and check_animation returns PASS or REVIEW from the animation length; each returns its answer instead of printing it",
+      },
+      {
+        src: "/projects/Nordic/7.png",
+        alt: "check_logging decorator that prints Check started, calls the function, prints Check completed and returns the result, above check_nordic decorated with check_logging that loops over ten rows",
+        caption: "Logging: the check_logging decorator prints Check started and Check completed around a function and returns its result, so logging stays outside the business rules",
+      },
+      {
+        src: "/projects/Nordic/8.png",
+        alt: "Run output with Check started, ten lines of check_status and animation_status results such as PASS and PASS, REVIEW and REVIEW, REJECT and REVIEW, then Check completed",
+        caption: "Run: the first ten assets are scored; A101 gives PASS and PASS, A102 gives REVIEW and REVIEW and A103 gives REJECT and REVIEW, matching the expected sample output",
       },
     ],
-    // TODO: add `implementation` steps describing what your notebook actually does (the rules, how they are applied to every row, how logging is added, where the thresholds live).
-    // TODO: add `screenshots` (see the template below), `transformations` code from your notebook, and `results` with the real counts of PASS, REVIEW and REJECT.
-    // TODO: add the Approach Two notebook and your answers to the five questions as `learnings` or `challenges`, then set status to "complete".
-    // screenshots: [
-    //   { src: "/projects/Nordic/1.png", alt: "What the screenshot shows", caption: "Short step description" },
-    // ],
+    transformations: [
+      {
+        title: "Load the CSV with a declared schema",
+        description:
+          "The file carries no types of its own, so the three columns are declared as string, double and integer rather than inferred, and the result is saved as a Delta table.",
+        language: "python",
+        code: `schema = StructType([
+    StructField("ad_asset_id",       StringType(),  False),
+    StructField("review_score",      DoubleType(),  False),
+    StructField("animation_seconds", IntegerType(), False),
+])
+
+df = (spark.read
+      .option("header", True)
+      .schema(schema)
+      .csv(CSV_PATH))
+
+df.write.mode("overwrite").saveAsTable(TABLE)`,
+      },
+      {
+        title: "The two rules, each returning a status",
+        description:
+          "Rule one maps the review score to PASS, REVIEW or REJECT and rule two maps the animation length to PASS or REVIEW. Neither rule knows about the other, and both hand their answer back to the caller.",
+        language: "python",
+        code: `def check_review(x):
+    if x > 0.80:
+        score_status = "PASS"
+    elif x >= 0.50:
+        score_status = "REVIEW"
+    else:
+        score_status = "REJECT"
+    return score_status
+
+def check_animation(x):
+    if x <= 15:
+        animation_status = "PASS"
+    elif x > 15:
+        animation_status = "REVIEW"
+    # (an else branch follows in the notebook; it is cut off in the screenshot)
+    return animation_status`,
+      },
+      {
+        title: "Logging added by a decorator",
+        description:
+          "The decorator prints Check started and Check completed around whatever function it wraps and returns that function's result. The logging lives in its own function, so the rules do not contain it.",
+        language: "python",
+        code: `def check_logging(function_name):
+    def logged_func(value):
+        print('Check started')
+        result = function_name(value)
+        print('Check completed')
+        return result
+    return logged_func
+
+@check_logging
+def check_nordic(x):
+    for i in x[0:10]:
+        review = check_review(i["review_score"])
+        animation = check_animation(i["animation_seconds"])
+        print('check_status -*->', review, '-', 'animation_status --*->', animation)
+
+check_nordic(x)`,
+      },
+    ],
+    dataQuality: {
+      schemaValidation:
+        "The three columns are declared as string, double and integer, and printSchema on the saved table confirms them.",
+      dataValidation:
+        "After the load, the table was read back with a row count of 4,000 and its first three rows (A101, A102, A103) were displayed. The scored output for those three assets matches the expected sample in the case study (PASS/PASS, REVIEW/REVIEW, REJECT/REVIEW).",
+    },
+    learnings: [
+      "Declaring a schema for a CSV instead of inferring types",
+      "Verifying a load with a row count, the schema and a sample",
+      "Writing rules as functions that return a value, so the caller decides what to do with it",
+      "Adding cross-cutting behaviour such as logging with a decorator instead of editing the rules",
+    ],
+    results: [
+      "bronze_ad_quality loaded 4,000 rows with the declared schema (string, double, integer).",
+      "A101, A102 and A103 score PASS/PASS, REVIEW/REVIEW and REJECT/REVIEW, matching the expected sample output.",
+      "The first ten assets (A101 to A110) were scored by both rules in one logged run.",
+    ],
+    // TODO: score all 4,000 assets (the run covers only the first ten) and keep both status columns in a table or DataFrame.
+    // TODO: add the count of assets per status for each rule.
+    // TODO: move the thresholds (0.80, 0.50, 15) to one place, and decide how exactly 0.80 should be treated (the brief says 0.80 and above passes, while the code tests x > 0.80).
+    // TODO: add the Approach Two notebook (large volume), your answers to the five questions, and the two sentences about what you would do differently, then set status to "complete".
+    // github: "https://github.com/your-username/your-repo",
+  },
+    {
+    slug: "continental-power-markets-data-trust-pipeline",
+    title: "Continental Power Markets: A Rule-Driven Data Trust Pipeline on Databricks",
+    status: "in-progress",
+    platform: "databricks",
+    featured: true,
+    summary:
+      "A Databricks pipeline that checks whether energy transaction data can be trusted, not just loaded. CSV files land unchanged in a Bronze table, data quality rules held in a table are applied as one Boolean column each to split accepted from rejected records in Silver, only accepted records are aggregated into Gold, processed files are archived, and a four-task job runs the chain. Based on a Databricks bootcamp case study.",
+    businessProblem:
+      "In the bootcamp scenario, a European power market clearinghouse received producer CSV files that loaded without error and had the correct types, yet it settled a payment for 500 MWh of solar generation timestamped just after midnight. Nothing between the file and the payment asked whether solar generation at midnight was possible, so loading data and trusting data had been treated as the same thing.",
+    objective:
+      "Build a three-layer pipeline that asks whether data can be believed: land files unchanged in Bronze, apply business rules that live in a table (not in the code) to split accepted from rejected records in Silver, and aggregate only accepted records in Gold, so that a new rule is a row in a table.",
+    dataset: {
+      source:
+        "CSV files in the incoming folder of the Unity Catalog volume Continental_files (catalog databricksprojects, schema continental), plus dq_rules.csv in the same volume.",
+      structure:
+        "Transactions have six columns: transaction_id, producer, country and energy_type (strings), kwh (double) and transaction_ts (timestamp), 166 rows in Bronze_energy. The rules table has rule_id, rule_name and condition (strings) and active (boolean), with 15 rules of which 14 are active.",
+      fields: ["transaction_id", "producer", "country", "energy_type", "kwh", "transaction_ts"],
+    },
+    technologies: [
+      "Databricks",
+      "Serverless Compute",
+      "PySpark",
+      "Spark SQL",
+      "Delta Lake",
+      "Unity Catalog",
+      "Databricks Jobs",
+      "Python",
+    ],
+    architecture: [
+      { label: "Incoming CSV Files", icon: "file", detail: "Unity Catalog volume" },
+      { label: "Bronze_energy", icon: "bronze", layer: "bronze", detail: "As received, bad rows included" },
+      { label: "dq_rules", icon: "quality", detail: "Rules held as data" },
+      { label: "Silver Accepted / Rejected", icon: "silver", layer: "silver", detail: "One Boolean column per rule" },
+      { label: "Gold_energy", icon: "gold", layer: "gold", detail: "Accepted records only" },
+      { label: "Archive", icon: "storage", detail: "Processed files moved" },
+    ],
+    concepts: [
+      "Data quality rules stored in a table and applied by a loop, not hardcoded",
+      "One Boolean column per rule, so a rejected row carries its own reasons",
+      "Splitting accepted and rejected records instead of dropping bad ones",
+      "A declared schema for both the rules file and the transaction files",
+      "Treating a null rule result as a failure",
+      "Aggregating only validated data in Gold",
+      "A four-task job that runs Bronze, Silver, Gold and archive in order",
+    ],
+    dataQualityTechniques: [
+      "Rules read from the dq_rules table; the 14 active rules are applied and the inactive one (R-115) is skipped",
+      "Rejected rows are kept in Silver_rejected with a true/false column for every rule",
+      "Null results count as failures (coalesce to false)",
+      "Declared schemas for the rules file and the transaction files",
+      "Gold built only from Silver_accepted",
+    ],
+    implementation: [
+      "Created the catalog, schema and volume with CREATE ... IF NOT EXISTS and set the path to dq_rules.csv in the Continental_files volume.",
+      "Read dq_rules.csv with an explicit four-column schema (rule_id, rule_name and condition as strings, active as boolean) and saved it as the table dq_rules.",
+      "In the Bronze notebook, declared the six-column transaction schema, listed the incoming folder, read every CSV in it with the header and that schema, and saved the result as the table Bronze_energy.",
+      "In the Silver notebook, read Bronze_energy and the rules table, collected the rules to the driver, and looped over the active ones, adding a Boolean column named after each rule id with expr(condition).",
+      "Built Silver_accepted by filtering on each active rule column being True, and wrote it as a table.",
+      "Built Silver_rejected by combining every active condition with AND, each wrapped in coalesce(..., false), and keeping the rows that fail; wrote it as a table.",
+      "In the Gold notebook, read Silver_accepted, grouped by producer and energy type, summed kwh, converted it to MWh, counted the transactions and wrote the result as Gold_energy.",
+      "Wrote an archive notebook that lists the incoming folder, skips folders and moves each file to the Archive folder with dbutils.fs.mv.",
+      "Created the job Continental Pipeline with four serverless notebook tasks in sequence (Bronze_continental, Silver_continental, Continental_gold, Archival_files) and ran it manually.",
+    ],
+    screenshots: [
+      {
+        src: "/projects/Continental/1.png",
+        alt: "Notebook cell setting the catalog, volume and schema names, building the path to dq_rules.csv and running CREATE CATALOG, SCHEMA and VOLUME IF NOT EXISTS",
+        caption: "Setup: the notebook creates the catalog, schema and volume if they do not exist and builds the path to dq_rules.csv in the Continental_files volume",
+      },
+      {
+        src: "/projects/Continental/2.png",
+        alt: "Cell defining a four-column schema for the rules file, reading dq_rules.csv into a DataFrame, saving it as a table and displaying the first rules R-101 and R-102",
+        caption: "Rules table: dq_rules.csv is read with a declared four-column schema (active as a boolean) and saved as the table dq_rules; the first rows are R-101 Transaction ID Required and R-102 Producer Required",
+      },
+      {
+        src: "/projects/Continental/3.png",
+        alt: "Cell declaring a six-column transaction schema, listing the incoming folder and reading its CSV files with the schema into the Bronze_energy table",
+        caption: "Bronze load: the six-column schema is declared (kwh as double, the timestamp as TimestampType), the incoming folder is listed, and all CSV files in it are read and saved as the table Bronze_energy",
+      },
+      {
+        src: "/projects/Continental/4.png",
+        alt: "Bronze_energy table with 166 rows including a null timestamp for TXN00011, a null producer for TXN00012 and a kwh of minus 100",
+        caption: "Bronze result: 166 rows as received, including TXN00011 with a null timestamp and TXN00012 with a null producer and a kwh of -100",
+      },
+      {
+        src: "/projects/Continental/5.png",
+        alt: "Silver notebook cell reading the Bronze_energy table and displaying transaction_id, producer, country, energy_type, kwh and transaction_ts",
+        caption: "Silver start: the Bronze_energy table is read into a DataFrame, ready for validation",
+      },
+      {
+        src: "/projects/Continental/6.png",
+        alt: "Cell reading dq_rules, collecting the rules and looping over active ones to add a column per rule with expr, with the printed rule list showing R-101 to R-114 active and R-115 inactive",
+        caption: "Rules as data: the rules table is collected into Python and, for each active rule, a Boolean column named after the rule id is added; the printed list shows R-101 to R-114 active and R-115 inactive",
+      },
+      {
+        src: "/projects/Continental/7.png",
+        alt: "Table of 166 rows with a true or false column for each rule such as R-101, R-102 and R-103, where the row with a null producer shows false for R-102",
+        caption: "Rule results: every row now carries a true/false column per rule (166 rows); the row with a null producer shows R-102 as false",
+      },
+      {
+        src: "/projects/Continental/8.png",
+        alt: "Cell looping over the rules and filtering the DataFrame on each active rule column being True, then saving the result as Silver_accepted",
+        caption: "Accepted: a loop filters on each active rule column being True and the result is written to the table Silver_accepted",
+      },
+      {
+        src: "/projects/Continental/9.png",
+        alt: "Silver_accepted result with 131 rows and the rule columns R-101 to R-104 all true",
+        caption: "Accepted result: 131 rows pass every active rule, shown with their rule columns",
+      },
+      {
+        src: "/projects/Continental/10.png",
+        alt: "Cell combining the active rule conditions with AND using coalesce to false, filtering the rows that fail, and saving them as Silver_rejected, with rejected rows such as TXN00011, TXN00012, TXN00013 and TXN00019",
+        caption: "Rejected: the active conditions are combined with AND, each wrapped in coalesce(..., false) so nulls count as failures, and rows that fail are written to Silver_rejected; the rows shown include a null timestamp, a null producer, a solar record at 04:50 and a 15,000 kWh record",
+      },
+      {
+        src: "/projects/Continental/11.png",
+        alt: "Gold notebook cell reading Silver_accepted, grouping by producer and energy type, summing kwh, computing megawatt hours, counting transactions and writing Gold_energy",
+        caption: "Gold: Silver_accepted is grouped by producer and energy type, with total_kwh, total_mwh (kWh divided by 1,000) and transaction_count, and written to Gold_energy",
+      },
+      {
+        src: "/projects/Continental/12.png",
+        alt: "Gold_energy table with 43 rows showing producer, energy_category, total_kwh, total_mwh and transaction_count",
+        caption: "Gold result: 43 rows of totals per producer and energy category, built only from accepted records",
+      },
+      {
+        src: "/projects/Continental/13.png",
+        alt: "Archive notebook that lists the incoming folder, skips folders and moves each file to the Archive folder with dbutils.fs.mv",
+        caption: "Archive: the notebook loops over the incoming folder, skips directories and moves each file to the Archive folder with dbutils.fs.mv (the output below the cell is from an earlier run)",
+      },
+      {
+        src: "/projects/Continental/14.png",
+        alt: "Job Continental Pipeline showing four serverless tasks in sequence: Bronze_continental, Silver_continental, Continental_gold and Archival_files",
+        caption: "Job: Continental Pipeline runs four serverless notebook tasks in order: Bronze, Silver, Gold, then Archival_files",
+      },
+      {
+        src: "/projects/Continental/15.png",
+        alt: "Job run history chart with three green runs and a table listing succeeded manual runs of 1m 20s on 12 December and 46s on 11 December, with the Archival_files task appearing only in the latest run",
+        caption: "Run history: all runs succeeded, including 1m 20s on 12 December and 46s on 11 December; the Archival_files task appears only in the most recent run",
+      },
+    ],
+    transformations: [
+      {
+        title: "Apply the rules as data",
+        description:
+          "The active rules are read from the dq_rules table and each one becomes a Boolean column named after its rule id, so adding a rule means adding a row to the table, with no change to this code.",
+        language: "python",
+        code: `df = spark.read.table("databricksprojects.continental.dq_rules")
+rules_df = df.collect()
+
+for i in rules_df:
+    if i["active"]:
+        silver_df = silver_df.withColumn(i["rule_id"], expr(i["condition"]))`,
+      },
+      {
+        title: "Keep only the records that pass every active rule",
+        description:
+          "Each active rule column is used as a filter, so a record reaches Silver_accepted only if every active rule returned true. A null result is filtered out as well.",
+        language: "python",
+        code: `Silver_accepted = silver_df
+for i in rules_df:
+    if i["active"]:
+        Silver_accepted = Silver_accepted.filter(col(i["rule_id"]) == True)
+
+Silver_accepted.write.mode("overwrite").saveAsTable("databricksprojects.continental.Silver_accepted")`,
+      },
+      {
+        title: "Keep the rejected records and their reasons",
+        description:
+          "All active conditions are joined with AND, each wrapped in coalesce so a null result counts as false. Rows that fail are written to Silver_rejected with the rule columns kept, so each carries the reason it was held back.",
+        language: "python",
+        code: `active_rules = [i for i in df.collect() if i["active"]]
+combined = " AND ".join(f"coalesce(({r['condition']}), false)" for r in active_rules)
+
+Silver_rejected = silver_df.filter(~expr(combined)) if combined else silver_df.limit(0)
+Silver_rejected.write.mode("overwrite").saveAsTable("databricksprojects.continental.Silver_rejected")`,
+      },
+      {
+        title: "Aggregate accepted records into Gold",
+        description:
+          "Gold reads only Silver_accepted and totals the energy per producer and energy type, with a megawatt-hour figure and a transaction count.",
+        language: "python",
+        code: `gold_df = spark.read.table("databricksprojects.continental.Silver_accepted")
+
+gold_energy = (gold_df.groupBy("producer", "energy_type")
+    .agg(sum(col("kwh")).alias("total_kwh"),
+         round(sum(col("kwh") / 1000), 2).alias("total_mwh"),
+         count("transaction_id").alias("transaction_count"))
+    .withColumnRenamed("energy_type", "energy_category"))
+
+gold_energy.write.mode("overwrite").saveAsTable("databricksprojects.continental.Gold_energy")`,
+      },
+      {
+        title: "Move processed files to the archive",
+        description:
+          "Every file in the incoming folder is moved to the Archive folder, so the next run does not read it again and the original files stay available.",
+        language: "python",
+        code: `source  = '/Volumes/databricksprojects/continental/continental_files/incoming/'
+archive = '/Volumes/databricksprojects/continental/continental_files/Archive/'
+
+for file in dbutils.fs.ls(source):
+    if not file.name.endswith('/'):
+        target_path = f"{archive.rstrip('/')}/{file.name}"
+        dbutils.fs.mv(file.path, target_path)`,
+      },
+    ],
+    dataQuality: {
+      nullHandling:
+        "The accepted filter keeps only rows where every active rule column is true, and the rejected filter wraps each condition in coalesce(..., false), so a null result counts as a failure.",
+      invalidRecords:
+        "Records such as a null producer, a negative kWh value, a missing timestamp, a solar record timestamped at 04:50 and a 15,000 kWh record are excluded from Silver_accepted.",
+      schemaValidation:
+        "Both the rules file and the transaction files are read with a declared schema (kwh as double, the timestamp as TimestampType, active as boolean) instead of inferred types.",
+      dataValidation:
+        "Fourteen of the fifteen rules are active; R-115 is inactive and skipped. Each rule's result is stored as its own true/false column.",
+      quarantine:
+        "Rejected rows are written to the table Silver_rejected with every rule column kept, so each row carries the reason it was held back.",
+    },
+    learnings: [
+      "Keeping business rules in a table so that a new rule does not change the pipeline code",
+      "Turning each rule into a Boolean column so rejected rows explain themselves",
+      "Treating null rule results as failures",
+      "Building Gold only from validated data",
+      "Running Bronze, Silver, Gold and an archive step as one ordered job",
+    ],
+    results: [
+      "Bronze_energy loaded 166 rows, including rows with a null producer, a negative kWh value and a missing timestamp.",
+      "Silver_accepted holds 131 rows that pass every active rule, so 35 of the 166 rows did not pass (166 minus 131; the case study brief also gives 35 failing records).",
+      "Gold_energy holds 43 rows of totals per producer and energy category.",
+      "The four-task Continental Pipeline job succeeded on every run shown (1m 20s on 12 December and 46s on 11 December).",
+    ],
+    // TODO: show the Silver_rejected row count and which rules failed most often, then add it to results.
+    // TODO: demonstrate the "sixteenth rule": insert a row into dq_rules, rerun the job and show that no code changed.
+    // TODO: fix the items in the notes (Bronze append, energy_category Solar or Other, the Coal row in Gold), recapture screenshots 3, 12 and 13, then set status to "complete".
     // github: "https://github.com/your-username/your-repo",
   },
 ];
