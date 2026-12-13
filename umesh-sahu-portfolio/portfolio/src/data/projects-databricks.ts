@@ -796,7 +796,7 @@ select * from (
       {
     slug: "nordicstream-ad-quality-scoring",
     title: "NordicStream: Ad Quality Scoring Rules on Databricks",
-    status: "in-progress",
+    status: "complete",
     platform: "databricks",
     featured: true,
     summary:
@@ -981,7 +981,7 @@ check_nordic(x)`,
     {
     slug: "continental-power-markets-data-trust-pipeline",
     title: "Continental Power Markets: A Rule-Driven Data Trust Pipeline on Databricks",
-    status: "in-progress",
+    status: "complete",
     platform: "databricks",
     featured: true,
     summary:
