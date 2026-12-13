@@ -1246,22 +1246,16 @@ for file in dbutils.fs.ls(source):
     },
   ],
   dataQuality: {
-    metadataDrivenRules:
-      "Business validation logic is stored in the dq_rules table as metadata: rule_id, rule_name, condition and active. The Silver notebook reads the rules at runtime and evaluates active conditions dynamically with expr(), separating rule configuration from execution logic.",
-    ruleActivation:
-      "Fourteen of the fifteen configured rules are active. R-115 is inactive and skipped by the execution loop.",
-    ruleLevelTraceability:
-      "Each active rule produces its own Boolean result column, allowing validation outcomes to be inspected at transaction level.",
+    dataValidation:
+      "Metadata-driven validation: business rules are stored in the dq_rules table as rule_id, rule_name, condition and active metadata. The Silver notebook reads the rules at runtime, skips inactive R-115, and dynamically evaluates the 14 active conditions with expr(). Each active rule creates its own Boolean result column, providing transaction-level rule traceability. Gold_energy is built from Silver_accepted only.",
     nullHandling:
-      "The accepted filter retains only rows where every active rule column is true. The rejected condition uses coalesce(..., false), so a null evaluation is treated as a failure.",
+      "The accepted filter retains only rows where every active rule column is true. The rejected condition wraps each rule in coalesce(..., false), so a null evaluation is treated as a validation failure.",
     invalidRecords:
       "Examples of rejected data include a null producer, a negative kWh value, a missing timestamp, a solar record timestamped at 04:50 and a 15,000 kWh record.",
     schemaValidation:
       "Both the rules file and transaction files are read with declared schemas instead of relying on schema inference. The transaction schema uses double for kwh and TimestampType for transaction_ts; the rules schema uses boolean for active.",
     quarantine:
       "Rejected records are written to Silver_rejected with their rule result columns retained, so failed records are available for investigation.",
-    trustedGold:
-      "Gold_energy is populated from Silver_accepted only, preventing records that fail the configured validation rules from contributing to the aggregates.",
   },
   learnings: [
     "Designing a metadata-driven validation pattern that separates business-rule configuration from PySpark execution logic",
@@ -1289,4 +1283,3 @@ for file in dbutils.fs.ls(source):
   ],
   // github: "https://github.com/your-username/your-repo",
 },
-];
