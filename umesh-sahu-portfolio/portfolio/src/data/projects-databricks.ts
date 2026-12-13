@@ -482,7 +482,7 @@ RESTORE TABLE databricksprojects.santeflux.patients_risk VERSION AS OF 0;`,
     slug: "northwind-spark-query-plans-databricks",
     title: "Northwind Traders: Reading Spark Query Plans on Databricks",
     platform: "databricks",
-    status: "in-progress",
+    status: "complete",
     featured: true,
     summary:
       "A Databricks notebook study of what Spark does beneath a line of PySpark. Vending-machine sales (vends) and a machines dimension are loaded from CSV files in a Unity Catalog volume into Delta tables, then the formatted Photon plans are read for a filter and select, a group by, a default join and a table partitioned by date. Based on a Databricks bootcamp case study.",
@@ -633,7 +633,7 @@ spark.read.csv(f"{Vol}/machines.csv", header=True, inferSchema=True) \\
     {
     slug: "aerosurf-blueguard-autoloader-delta-history",
     title: "AeroSurf BlueGuard: Auto Loader Ingestion and Delta History on Databricks",
-    status: "in-progress",
+    status: "complete",
     platform: "databricks",
     featured: true,
     summary:
